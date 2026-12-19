@@ -12,7 +12,14 @@ if (window.firebase) firebase.initializeApp(firebaseConfig); // the guide's page
 const db = window.firebase?.firestore();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Animations follow the device's setting until someone chooses for this site (the page's head does the same before it draws)
+const ASKS_LESS = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let REDUCED = document.documentElement.dataset.motion === "off";
+function setMotion(on) {
+  REDUCED = !on;
+  document.documentElement.dataset.motion = on ? "on" : "off";
+  try { localStorage.setItem("motion", on ? "on" : "off"); } catch {}
+}
 const when = (ts) => (ts?.toDate ? ts.toDate() : new Date(ts));
 function ago(ts) {
   const m = Math.floor((Date.now() - when(ts)) / 60000);

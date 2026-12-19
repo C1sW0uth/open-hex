@@ -568,7 +568,7 @@ class Match {
     c.querySelector("[data-a=live]").hidden = !(i.live && (!this.playing || this.behind()));
     const now = i.live && this.playing && !this.behind() && !this.state.winner && !this.lost;
     const label = this.lost ? "Connection lost" : this.state.winner ? "Final" : now ? "Live" : i.live ? "Paused" : "Replay";
-    const html = `<span class="pill ${now ? "live" : ""}">${label}</span><span>${esc(NAME[i.mode] || i.mode)}</span><span>Turn ${Number(this.state.turn)}</span>${i.live ? "" : `<span>Finished ${ago(i.completedAt)}</span>`}${document.documentElement.dataset.page === "match" ? "" : `<a class="more" href="${gameUrl(i.id)}">Match analysis ${chev}</a>`}`;
+    const html = `<span class="pill ${now ? "live" : ""}">${label}</span><span>${esc(NAME[i.mode] || i.mode)}</span><span>Turn ${Number(this.state.turn)}</span>${i.live ? "" : `<span>Finished ${ago(i.completedAt)}</span>`}${document.documentElement.dataset.page === "match" ? "" : `<a class="more" href="${gameUrl(i.id)}">Match analysis ${chev}</a>`}${ASKS_LESS ? `<button class="more" data-motion title="This device asks websites for less motion">Turn ${REDUCED ? "on" : "off"} animations</button>` : ""}`;
     if ($("state").dataset.h !== html) { $("state").dataset.h = html; $("state").innerHTML = html; }
   }
 
@@ -656,6 +656,13 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   watch(b.dataset.live);
   $("board").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-motion]:not(html)") || !match.info) return;
+  setMotion(REDUCED);
+  match.calm(); match.settle();
+  if (!REDUCED) match.play();
+  $("state").querySelector("[data-motion]").focus({ preventScroll: true });
 });
 document.addEventListener("finished", () => {
   clearTimeout(waiting);

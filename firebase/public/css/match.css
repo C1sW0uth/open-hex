@@ -103,3 +103,24 @@ main {overflow-x:clip}
 .m-head .more {display:inline-flex;margin-top:12px}
 #refused td:last-child,#refused th:last-child {text-align:left}
 #refused .scroll {max-height:480px;overflow:auto}
+/* Trading */
+.st h3 {font:600 var(--body)/1.5 var(--font);margin-top:40px}
+#trading .cmp {margin-top:40px}
+#trading .note {margin-top:20px}
+.pairs,.wants {display:grid;gap:16px;margin-top:16px}
+.pairs p {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;font-size:var(--detail);margin-bottom:6px}
+.pairs .who {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pairs .who:last-child {text-align:right}
+.pairs p>span:nth-child(2) {color:var(--dim)}
+.pb {display:grid;grid-template-columns:1fr 1fr;gap:2px;height:16px;font-size:var(--detail);line-height:16px}
+.pb span {display:flex;gap:8px;min-width:0}.pb span:first-child {justify-content:flex-end}
+.pb i {flex:0 1 auto;height:16px}.pb span:first-child i {border-radius:4px 0 0 4px}.pb span:last-child i {border-radius:0 4px 4px 0}
+.none-t {opacity:1}.none-t .pb {height:1px;background:var(--line);margin-block:8px 7px}
+.wants>div {display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;font-size:var(--detail)}
+.wants p {display:flex;align-items:center;gap:10px}
+.wants span:has(>i) {display:flex;align-items:center;gap:8px;height:16px}
+.wants i {flex:0 1 auto;height:10px;border-radius:0 4px 4px 0;background:var(--dim)}.wants b {font-weight:500}
+.ask,.wants i.ask {background:var(--brand)}
+.keys {display:flex;flex-wrap:wrap;align-items:center;gap:8px}.keys i {width:12px;height:10px;border-radius:2px;background:var(--dim)}.keys i.ask {background:var(--brand)}.keys i+i,.keys i:nth-of-type(2) {margin-left:12px}
+.deals .cards,.deals .rc {vertical-align:middle}
+#trading .deals .nt {text-align:right}
+@media(max-width:820px) {#trading .deals .nt {text-align:left}}

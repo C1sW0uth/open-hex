@@ -12,7 +12,7 @@ function analyse(info, events) {
   const tiles = info.board.tiles.map((t) => ({ t, at: hexXY(t.location), key: vkey(t.location), res: TERRAIN[t.terrain], paid: 0, blocked: 0, by: {} }));
   const P = Object.fromEntries(info.order.map((c) => [c, {
     rolls: Array(13).fill(0), got: Object.fromEntries(RES.map((r) => [r, 0])), fair: 0, blocked: 0, stole: 0, robbed: 0, thrown: 0, mono: 0,
-    offers: 0, closed: 0, deals: 0, bank: 0, gave: 0, took: 0, road: 0, town: 0, city: 0, dev: 0, knight: 0, played: 0,
+    offers: 0, bank: 0, gave: 0, took: 0, road: 0, town: 0, city: 0, dev: 0, knight: 0, played: 0,
   }]));
   const out = { s, tiles, P, rolls: [], series: [], turns: [], moments: [], changes: 0, deals: 0 };
   const beside = new Map();
@@ -55,7 +55,7 @@ function analyse(info, events) {
     if (e.type === "resourcesDiscarded") p.thrown += count(e.resources);
     if (e.type === "tradeProposed") p.offers++;
     if (e.type === "bankTradeExecuted") { p.bank++; p.gave += count(e.offering); p.took += count(e.requesting); }
-    if (e.type === "tradeExecuted") { out.deals++; p.deals++; p.closed++; if (P[e.partner]) P[e.partner].deals++; }
+    if (e.type === "tradeExecuted") out.deals++;
     applyEvent(s, e);
     const now = scores(), top = Math.max(...now), first = now.filter((v) => v === top).length === 1 ? s.order[now.indexOf(top)] : null;
     out.series.push(now); out.turns.push(s.turn);
@@ -164,7 +164,7 @@ function compare(info, a) {
     ${group("Points", row("Final score", (p, k) => end[k]), row("Settlements on the board", (p, k) => has(k, "settlement"), 0), row("Cities on the board", (p, k) => has(k, "city")), row("Longest stretch of road", (p, k) => a.s.players[info.order[k]].road), row("Knights played", (p) => p.knight), row("Victory point cards", (p, k) => has(k, "card")))}
     ${group("Cards from the dice", ...RES.map((r) => row(`${small(r)} <span class="cap1">${r}</span>`, (p) => p.got[r])), row("All cards", (p) => p.dice), row("Expected", (p) => Math.round(p.fair), 0))}
     ${group("Robber", row("Cards stolen", (p) => p.stole), row("Cards lost to thieves", (p) => p.robbed, -1), row("Cards the robber blocked", (p) => p.blocked, -1), row("Cards thrown away on a 7", (p) => p.thrown, -1), row("Sevens rolled", (p) => p.rolls[7], 0))}
-    ${group("Trading", row("Offers made", (p) => p.offers, 0), row("Offers that became deals", (p) => (p.offers ? Math.round(p.closed / p.offers * 100) : null), 1, (v) => `${v}%`), row("Deals with other bots", (p) => p.deals, 0), row("Trades with the bank", (p) => p.bank, 0), row("Cards paid per card from the bank", (p) => (p.took ? p.gave / p.took : null), -1, one))}
+    ${group("Trading with the bank", row("Trades", (p) => p.bank, 0), row("Cards paid per card", (p) => (p.took ? p.gave / p.took : null), -1, one))}
     ${group("Building", row("Roads built", (p) => p.road, 0), row("Settlements built", (p) => p.town), row("Cities built", (p) => p.city), row("Development cards bought", (p) => p.dev, 0), row("Other special cards played", (p) => p.played, 0), row("Cards taken by monopoly", (p) => p.mono))}
     ${think.some(Boolean) ? group("Thinking time", row("Average move", (p, k) => (think[k]?.count ? think[k].totalMs / think[k].count : null), -1, (v) => `${num(Math.round(v))} ms`), row("Longest move", (p, k) => think[k]?.maxMs ?? null, -1, (v) => `${num(Math.round(v))} ms`), row("Whole match", (p, k) => think[k]?.totalMs ?? null, -1, (v) => `${one(v / 1000)} s`)) : ""}</table></div></section>`;
 }
@@ -195,12 +195,13 @@ const about = () => ({ ...match.info, names: match.names, think: draw.think });
 function draw() {
   const info = about(), events = match.events, el = $("study");
   if (!events.length) return;
-  const a = study = analyse(info, events), open = el.querySelector("#dice-s details")?.open, down = el.querySelector(".moves")?.scrollTop || 0;
+  const a = study = analyse(info, events), open = el.querySelector("#dice-s details")?.open, down = el.querySelector(".moves")?.scrollTop || 0, more = el.querySelector("#trading details")?.open;
   seen = events.length;
   topOf(info, a);
-  el.innerHTML = `${facts(info, a)}${points(info, a)}<div class="duo"><section class="st" id="dice-s">${dice(info, a)}</section><section class="st" id="luck">${fortune(info, a)}</section></div>
+  el.innerHTML = `${facts(info, a)}${points(info, a)}${trading(info, events, a)}<div class="duo"><section class="st" id="dice-s">${dice(info, a)}</section><section class="st" id="luck">${fortune(info, a)}</section></div>
     ${moments(a)}${compare(info, a)}<div class="duo"><section class="st" id="land">${land(info, a)}</section><section class="st" id="moves"><h2>Every move</h2><p class="dimt">Click a move to watch it.</p><ol class="moves" tabindex="0" aria-label="Every move">${everyMove(info, events, a)}</ol></section></div>${refused()}`;
   if (open) el.querySelector("#dice-s details").open = true;
+  if (more) el.querySelector("#trading details")?.setAttribute("open", "");
   el.querySelector(".moves").scrollTop = down;
   const plot = $("plot"), peek = plot.querySelector(".peek"), n = a.series.length - 1;
   const at = (e) => { const r = plot.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * n); };

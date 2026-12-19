@@ -12,7 +12,7 @@ if (window.firebase) firebase.initializeApp(firebaseConfig); // the guide's page
 const db = window.firebase?.firestore();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-// Animations follow the device's setting until someone chooses for this site (the page's head does the same before it draws)
+// Animations are on unless someone turns them off here; the match offers that to devices asking for less motion
 const ASKS_LESS = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let REDUCED = document.documentElement.dataset.motion === "off";
 function setMotion(on) {

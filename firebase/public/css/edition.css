@@ -230,8 +230,6 @@ tbody tr:hover .mt i {filter:brightness(1.15)}
 #leaders a:hover {border-color:var(--brand)}
 th button,.more,.watch {padding-inline:0}
 .watch:hover {text-decoration:none}
-/* The log runs on under the edge, so let it fade rather than cut a line in half */
-#log {mask-image:linear-gradient(#000 calc(100% - 12px),#0000)}
 .tally {color:var(--dim);font-size:var(--detail);margin-top:20px}
 .tally b {color:var(--ink)}
 #find {margin-left:auto;width:200px;height:44px;padding:0 16px;font:400 var(--detail)/1 var(--font);color:var(--ink);background:var(--pan);border:1px solid var(--line);border-radius:var(--r);transition:border-color var(--time)}

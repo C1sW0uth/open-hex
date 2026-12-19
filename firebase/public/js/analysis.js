@@ -148,6 +148,7 @@ function land(info, a) {
   const max = Math.max(1, ...a.tiles.map((t) => t.paid)), best = [...a.tiles].sort((x, y) => y.paid - x.paid)[0], rob = a.tiles.filter((t) => t.res).sort((x, y) => y.blocked - x.blocked)[0], name = (t) => `<b>${t.res} on ${t.t.number}</b>`;
   return `<h2>The board</h2><p class="dimt">${best.paid ? `The best tile was ${name(best)}, paying ${plural(best.paid, "card")}.` : "No tile has paid out yet."}${rob?.blocked ? ` The robber hurt most on ${name(rob)}, blocking ${plural(rob.blocked, "card")}.` : ""}</p>
     <svg class="land" viewBox="-236 -222 472 446" role="img" aria-label="Cards paid by each tile">${a.tiles.map((t, i) => `<g class="tl land-${t.res || "desert"}" data-tile="${i}"><path d="${cutHex(t.at[0], t.at[1], S - 2, i + 1)}" style="fill:color-mix(in srgb,var(--f) ${t.res ? Math.round(18 + t.paid / max * 82) : 12}%,var(--deep))"/>${t.res ? `<text x="${t.at[0]}" y="${t.at[1] + 8}" class="${t.paid / max > .45 ? "on" : ""}">${t.paid}</text>` : ""}</g>`).join("")}
+      <g class="map-roads" pointer-events="none">${mapRoads(a.s.roads)}</g>
       ${a.s.buildings.map((b) => `<g transform="translate(${vertXY(b.v)}) scale(.9)" pointer-events="none">${building(b.city, b.player)}</g>`).join("")}</svg><p class="note">Numbers are cards paid out. Stronger colour means more.</p>`;
 }
 

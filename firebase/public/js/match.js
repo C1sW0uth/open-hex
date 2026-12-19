@@ -19,6 +19,7 @@ const SAY = {
   settlementBuilt: () => "built a <b>settlement</b>",
   cityBuilt: () => "upgraded to a <b>city</b>",
   setupSettlementPlaced: () => "placed a starting settlement",
+  setupRoadPlaced: () => "placed a starting road",
   roadBuilt: () => "built a road",
   freeRoadPlaced: () => "placed a free road",
   devCardBought: () => "bought a development card",
@@ -151,6 +152,7 @@ class Match {
     $("log").innerHTML = "";
     for (const e of this.events.slice(Math.max(0, to - 60), to + 1)) this.say(e, true);
     this.settle(); this.restDice();
+    $("log").scrollTop = $("log").scrollHeight;
     if (this.state.winner) this.crown();
   }
   // Drop whatever is in the air
@@ -342,8 +344,10 @@ class Match {
     if (!quiet && !REDUCED && this.rate < 5) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
     if (BIG.test(ev.type)) li.classList.add("big");
     if (!quiet) li.classList.add("new");
-    log.prepend(li);
-    while (log.children.length > 60) log.lastChild.remove();
+    const follow = !quiet && log.scrollHeight - log.scrollTop - log.clientHeight <= 4;
+    log.append(li);
+    while (log.children.length > 60) log.firstChild.remove();
+    if (follow) log.scrollTop = log.scrollHeight;
   }
 
   /* ---- Players and their cards ---- */

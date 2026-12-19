@@ -30,21 +30,11 @@ const MODE_LABELS = { "1v1": "1v1", "3p": "3-Player", "4p": "4-Player" };
 // "Already Have an OpenHex Bot?" section): linked under the leaderboards
 const TWOSHEEP_BOT_DOCS = "https://twosheep.io/help/bots";
 
-const NAV_LINKS = [
-  { href: "/", label: "Home", key: "home" },
-  { href: "/leaderboard/1v1", label: "1v1 Leaderboard", key: "1v1" },
-  { href: "/leaderboard/3p", label: "3p Leaderboard", key: "3p" },
-  { href: "/leaderboard/4p", label: "4p Leaderboard", key: "4p" },
-  { href: "/games", label: "Games", key: "games" },
-  { href: "/guide", label: "Guide", key: "guide" },
-  { href: "https://github.com/bovard/open-hex", label: "GitHub", key: "github" },
-];
-
 function renderNav(activeKey) {
-  $nav.innerHTML = NAV_LINKS.map(
-    (l) =>
-      `<a href="${l.href}" class="${l.key === activeKey ? "active" : ""}">${l.label}</a>`
-  ).join("");
+  for (const link of $nav.querySelectorAll("a[data-key]")) {
+    if (link.dataset.key === activeKey) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -15,7 +15,18 @@
   <div class="container">
     <header>
       <h1><a href="/">OpenHex</a></h1>
-      <nav id="nav"></nav>
+      <nav id="nav" aria-label="Main">
+        <a href="/" data-key="home">Home</a>
+        <a href="/games" data-key="games">Games</a>
+        <a href="/guide" data-key="guide">Guide</a>
+        <a href="https://github.com/bovard/open-hex">GitHub</a>
+        <div class="nav-modes" role="group" aria-label="Leaderboards">
+          <span>Leaderboards</span>
+          <a href="/leaderboard/1v1" data-key="1v1" aria-label="1v1 Leaderboard">1v1</a>
+          <a href="/leaderboard/3p" data-key="3p" aria-label="3p Leaderboard">3p</a>
+          <a href="/leaderboard/4p" data-key="4p" aria-label="4p Leaderboard">4p</a>
+        </div>
+      </nav>
     </header>
     <div id="app"><div class="loading">Loading...</div></div>
     <div class="footer">

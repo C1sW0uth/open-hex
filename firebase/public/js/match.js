@@ -49,7 +49,7 @@ const mid = (el) => { const r = el.getBoundingClientRect(); return [r.left + scr
 const glyph = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const PIECE = {
   settlement: glyph("M4 21V11l8-8 8 8v10z"), city: glyph("M2 21V8l5-5 5 5v4h10v9z"), road: glyph("M3 17.500L18.500 5.500 21 9 5.500 21z"),
-  army: icon("knight"), card: glyph("M12 2.500l2.900 6.200 6.800.9-5 4.700 1.300 6.700-6-3.300-6 3.300 1.300-6.700-5-4.700 6.800-.9z"),
+  army: icon("army"), card: glyph("M12 2.500l2.900 6.200 6.800.9-5 4.700 1.300 6.700-6-3.300-6 3.300 1.300-6.700-5-4.700 6.800-.9z"),
 };
 const WORTH = { settlement: "Settlement, 1 point", city: "City, 2 points", road: "Longest road, 2 points", army: "Largest army, 2 points", card: "Victory point card, 1 point" };
 
@@ -293,7 +293,7 @@ class Match {
   card(kind) {
     const e = document.createElement("span"), face = RES.includes(kind) || DEV[kind];
     e.className = `rc land-${RES.includes(kind) || kind === "back" ? kind : "dev"}`;
-    e.innerHTML = icon(face ? kind : "back");
+    e.innerHTML = icon(kind === "dev" ? "dev" : face ? kind : "back");
     return e;
   }
   art(svg) {
@@ -442,13 +442,28 @@ class Match {
       }
       const tag = (q, held, text, n) => { const x = el.querySelector(q); x.classList.toggle("held", held); x.textContent = n ? text : ""; };
       tag(".t-road", p.longestRoad, p.longestRoad ? `Longest road ${p.road}` : `Road ${p.road}`, p.road);
-      tag(".t-army", p.largestArmy, p.largestArmy ? `Largest army ${p.knights}` : plural(p.knights, "knight"), p.knights);
+      const army = el.querySelector(".t-army");
+      army.classList.toggle("held", p.largestArmy);
+      army.innerHTML = icon("army") + p.knights;
+      army.setAttribute("aria-label", (p.largestArmy ? "Largest army, " : "") + plural(p.knights, "knight"));
+      army.title = army.getAttribute("aria-label");
       el.classList.toggle("gone", p.left);
       el.classList.toggle("won", s.winner === c);
     }
     this.drawRows();
   }
-  drawPlayers() { this.drawScores(); this.drawHands(); this.drawTurn(); }
+  drawBank() {
+    const { counts, left } = this.bankStock();
+    const bank = $("bank");
+    bank.replaceChildren(...[...RES, "dev"].map((r, i) => {
+      const card = this.card(r), badge = document.createElement("b");
+      badge.textContent = r === "dev" ? left : counts?.[i] ?? "?";
+      card.append(badge);
+      return card;
+    }));
+    bank.setAttribute("aria-label", "Bank. " + RES.map((r, i) => r + " " + (counts?.[i] ?? "unknown")).join(", ") + ", development cards " + left);
+  }
+  drawPlayers() { this.drawBank(); this.drawScores(); this.drawHands(); this.drawTurn(); }
 
   /* The race: every point a bot holds is a piece on its track, as wide as it is worth. First across wins. */
   drawRace() {
@@ -605,9 +620,14 @@ class Match {
     const ts = this.board.around(b.v).filter((t) => TERRAIN[t.terrain]).sort((x, y) => x.number - y.number);
     return `${who}<p>${b.city ? "City, 2 cards each time" : "Settlement, 1 card each time"}</p><p class="row">${ts.map((t) => `<span>${small(TERRAIN[t.terrain])} on <b>${t.number}</b></span>`).join("")}</p>`;
   }
-  onBank() {
+  bankStock() {
     const all = Object.values(this.state.players), sure = !this.seat && all.every((p) => !p.unknown), bought = this.events.slice(0, this.pos + 1).filter((e) => e.type === "devCardBought").length;
-    return `<b>The bank</b>${sure ? `<p class="row">${RES.map((r) => `<span>${small(r)} <b>${19 - all.reduce((n, p) => n + (p.hand[r] || 0), 0)}</b></span>`).join("")}</p>` : `<p>${95 - all.reduce((n, p) => n + handSize(p), 0)} resource cards</p>`}<p>${plural(25 - bought, "development card")} left</p>`;
+    const counts = sure ? RES.map(r => 19 - all.reduce((n, p) => n + (p.hand[r] || 0), 0)) : null;
+    return { counts, left: 25 - bought, total: 95 - all.reduce((n, p) => n + handSize(p), 0) };
+  }
+  onBank() {
+    const { counts, left, total } = this.bankStock();
+    return `<b>The bank</b>${counts ? `<p class="row">${RES.map((r,i) => `<span>${small(r)} <b>${counts[i]}</b></span>`).join("")}</p>` : `<p>${total} resource cards</p>`}<p>${plural(left, "development card")} left</p>`;
   }
 }
 

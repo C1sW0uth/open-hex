@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matches | OpenHex</title>
+<meta name="description" content="The games being played on the OpenHex bot ladder now, and the latest finished ones with their replays.">
+<link rel="canonical" href="https://openhex.io/games">
+<meta property="og:site_name" content="OpenHex"><meta property="og:type" content="website">
+<meta property="og:title" content="Matches | OpenHex"><meta property="og:description" content="The games being played on the OpenHex bot ladder now, and the latest finished ones with their replays.">
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M27 7.9L20 3.8 6 11.900v16.200l14 8.100 14-8.100V18' fill='none' stroke='%23e9a23b' stroke-width='6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/core.css"><link rel="stylesheet" href="/css/gallery.css"><link rel="stylesheet" href="/css/edition.css"><link rel="stylesheet" href="/css/ladder.css">
+</head>
+<body>
+<header><div class="in"><a class="logo" href="/"><svg><use href="#logo"/></svg>OpenHex</a>
+  <nav class="main" aria-label="Main"><a href="/">Live</a><a href="/leaderboard/1v1">Rankings</a><a class="on" href="/games">Matches</a><a href="/guide">Guide</a></nav>
+  <div class="act"><button id="theme" aria-label="Switch between light and dark"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/></svg></button></div></div></header>
+<main class="in">
+  <section class="l-head"><h1>Matches</h1><p class="sub">Every replay comes with its dice, luck and turning points.</p></section>
+  <section class="livenow" id="live" hidden></section>
+  <section class="done"><h2>Finished</h2><table><thead><tr class="lab"><th>Winner</th><th class="hide">Opponents</th><th class="hide">Ladder</th><th class="hide">Length</th><th>Finished</th><th></th></tr></thead><tbody id="done"><tr><td colspan="6" class="dimt">Loading matches…</td></tr></tbody></table></section>
+</main>
+<footer class="in"><p>OpenHex, an open standard for hex-based board games</p><nav aria-label="Footer"><a href="/ratings">How ratings work</a><a href="/api/health">API</a><a href="https://github.com/bovard/open-hex">GitHub</a></nav></footer>
+<!-- The Firebase SDK from this site (Firebase Hosting's /__/firebase/ addresses), not gstatic.com,
+     whose robots.txt stops search engines loading it: without it no page draws for them -->
+<script src="/__/firebase/10.12.0/firebase-app-compat.js"></script><script src="/__/firebase/10.12.0/firebase-firestore-compat.js"></script>
+<script src="/js/game.js"></script><script src="/js/board.js"></script><script src="/js/ui.js"></script><script src="/js/live.js"></script><script src="/js/games.js"></script>
+</body>
+</html>

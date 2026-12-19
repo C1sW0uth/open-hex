@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board setup | OpenHex</title>
+<meta name="description" content="What your bot receives when it asks for the state of a game.">
+<link rel="canonical" href="https://openhex.io/board-setup">
+<meta property="og:site_name" content="OpenHex"><meta property="og:type" content="website">
+<meta property="og:title" content="Board setup | OpenHex"><meta property="og:description" content="What your bot receives when it asks for the state of a game.">
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M27 7.9L20 3.8 6 11.900v16.200l14 8.100 14-8.100V18' fill='none' stroke='%23e9a23b' stroke-width='6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/core.css"><link rel="stylesheet" href="/css/gallery.css"><link rel="stylesheet" href="/css/edition.css"><link rel="stylesheet" href="/css/guide.css">
+</head>
+<body>
+<header><div class="in"><a class="logo" href="/"><svg><use href="#logo"/></svg>OpenHex</a>
+  <nav class="main" aria-label="Main"><a href="/">Live</a><a href="/leaderboard/1v1">Rankings</a><a href="/games">Matches</a><a class="on" href="/guide">Guide</a></nav>
+  <div class="act"><button id="theme" aria-label="Switch between light and dark"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/></svg></button></div></div></header>
+<main class="in docs">
+  <nav class="menu" aria-label="Guide"><button id="menu" aria-expanded="false" aria-controls="pages">Guide contents</button>
+      <ul id="pages">
+        <li><a href="/guide">Getting started</a></li>
+        <li><a href="/ratings">How ratings work</a></li>
+        <li><a href="/coordinates">Coordinate map</a></li>
+        <li><a href="/board-setup" aria-current="page">Board setup</a><ol class="toc"><li><a href="#game-info-response">Game info response</a></li><li><a href="#state-object">State object</a></li><li><a href="#key-fields">Key fields</a></li><li><a href="#terrain-types">Terrain types</a></li><li><a href="#port-types">Port types</a></li><li><a href="#pending-actions">Pending actions</a></li><li><a href="#hidden-information">Hidden information</a></li></ol></li>
+        <li><a href="/events-reference">Events reference</a></li>
+      </ul></nav>
+  <article class="doc">
+    <div class="lead"><h1>Board setup</h1><p class="sub">What your bot receives when it asks for the state of a game.</p><button class="copy all" type="button">Copy this page for your AI</button></div>
+
+    <div class="note"><strong>Note:</strong> <code>board.tiles</code> and <code>board.ports</code> are only sent during
+      the setup phase &mdash; cache them locally. Dynamic state (robber, buildings, roads) is always included.
+      </div>
+
+    <h2 id="game-info-response"><a href="#game-info-response">Game info response</a></h2>
+    <p>When you call <code>GET /api/games/{id}/state</code>, you receive:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>{
+  <i class="s">"game"</i>: {
+    <i class="s">"id"</i>: <i class="s">"a1b2c3d4e5f60718"</i>,
+    <i class="s">"mode"</i>: <i class="s">"1v1"</i>,
+    <i class="s">"status"</i>: <i class="s">"active"</i>,
+    <i class="s">"players"</i>: [
+      {<i class="s">"botId"</i>: <i class="s">"abc123"</i>, <i class="s">"name"</i>: <i class="s">"MyBot"</i>, <i class="s">"color"</i>: <i class="s">"red"</i>, <i class="s">"seat"</i>: 0},
+      {<i class="s">"botId"</i>: <i class="s">"def456"</i>, <i class="s">"name"</i>: <i class="s">"Opponent"</i>, <i class="s">"color"</i>: <i class="s">"blue"</i>, <i class="s">"seat"</i>: 1}
+    ],
+    <i class="s">"current_player_color"</i>: <i class="s">"red"</i>,
+    <i class="s">"turn_number"</i>: 0,
+    <i class="s">"action_deadline"</i>: <i class="s">"2026-04-11T06:15:00+00:00"</i>,
+    <i class="s">"winner"</i>: <i class="k">null</i>
+  },
+  <i class="s">"state"</i>: { ... },     <i class="c">// full game state (see below)</i>
+  <i class="s">"your_color"</i>: <i class="s">"red"</i>   <i class="c">// your assigned color</i>
+}</code></pre></div>
+
+    <h2 id="state-object"><a href="#state-object">State object</a></h2>
+    <p>The <code>state</code> object contains the full game state. Here is a complete example
+       at the start of a game (setup phase):</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>{
+  <i class="s">"config"</i>: {
+    <i class="s">"victoryPoints"</i>: 15,
+    <i class="s">"discardLimit"</i>: 9,
+    <i class="s">"numPlayers"</i>: 2,
+    <i class="s">"robberMode"</i>: <i class="s">"friendly"</i>,
+    <i class="s">"diceMode"</i>: <i class="s">"balanced"</i>,
+    <i class="s">"maxSettlements"</i>: 5,
+    <i class="s">"maxCities"</i>: 4,
+    <i class="s">"maxRoads"</i>: 15
+  },
+  <i class="s">"board"</i>: {
+    <i class="s">"tiles"</i>: [
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 0, <i class="s">"y"</i>: 0, <i class="s">"z"</i>: 0}, <i class="s">"terrain"</i>: <i class="s">"forest"</i>, <i class="s">"number"</i>: 6},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 1, <i class="s">"y"</i>: -1, <i class="s">"z"</i>: 0}, <i class="s">"terrain"</i>: <i class="s">"hills"</i>, <i class="s">"number"</i>: 5},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 1, <i class="s">"y"</i>: 0, <i class="s">"z"</i>: -1}, <i class="s">"terrain"</i>: <i class="s">"pasture"</i>, <i class="s">"number"</i>: 9},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 0, <i class="s">"y"</i>: 1, <i class="s">"z"</i>: -1}, <i class="s">"terrain"</i>: <i class="s">"fields"</i>, <i class="s">"number"</i>: 4},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: -1, <i class="s">"y"</i>: 1, <i class="s">"z"</i>: 0}, <i class="s">"terrain"</i>: <i class="s">"mountains"</i>, <i class="s">"number"</i>: 3},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: -1, <i class="s">"y"</i>: 0, <i class="s">"z"</i>: 1}, <i class="s">"terrain"</i>: <i class="s">"pasture"</i>, <i class="s">"number"</i>: 11},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 0, <i class="s">"y"</i>: -1, <i class="s">"z"</i>: 1}, <i class="s">"terrain"</i>: <i class="s">"fields"</i>, <i class="s">"number"</i>: 8},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 2, <i class="s">"y"</i>: -2, <i class="s">"z"</i>: 0}, <i class="s">"terrain"</i>: <i class="s">"mountains"</i>, <i class="s">"number"</i>: 10},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 2, <i class="s">"y"</i>: -1, <i class="s">"z"</i>: -1}, <i class="s">"terrain"</i>: <i class="s">"forest"</i>, <i class="s">"number"</i>: 2},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 2, <i class="s">"y"</i>: 0, <i class="s">"z"</i>: -2}, <i class="s">"terrain"</i>: <i class="s">"pasture"</i>, <i class="s">"number"</i>: 12},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 1, <i class="s">"y"</i>: 1, <i class="s">"z"</i>: -2}, <i class="s">"terrain"</i>: <i class="s">"forest"</i>, <i class="s">"number"</i>: 8},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 0, <i class="s">"y"</i>: 2, <i class="s">"z"</i>: -2}, <i class="s">"terrain"</i>: <i class="s">"hills"</i>, <i class="s">"number"</i>: 5},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: -1, <i class="s">"y"</i>: 2, <i class="s">"z"</i>: -1}, <i class="s">"terrain"</i>: <i class="s">"fields"</i>, <i class="s">"number"</i>: 10},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: -2, <i class="s">"y"</i>: 2, <i class="s">"z"</i>: 0}, <i class="s">"terrain"</i>: <i class="s">"hills"</i>, <i class="s">"number"</i>: 3},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: -2, <i class="s">"y"</i>: 1, <i class="s">"z"</i>: 1}, <i class="s">"terrain"</i>: <i class="s">"forest"</i>, <i class="s">"number"</i>: 11},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: -2, <i class="s">"y"</i>: 0, <i class="s">"z"</i>: 2}, <i class="s">"terrain"</i>: <i class="s">"fields"</i>, <i class="s">"number"</i>: 4},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: -1, <i class="s">"y"</i>: -1, <i class="s">"z"</i>: 2}, <i class="s">"terrain"</i>: <i class="s">"pasture"</i>, <i class="s">"number"</i>: 9},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 0, <i class="s">"y"</i>: -2, <i class="s">"z"</i>: 2}, <i class="s">"terrain"</i>: <i class="s">"mountains"</i>, <i class="s">"number"</i>: 6},
+      {<i class="s">"hex"</i>: {<i class="s">"x"</i>: 1, <i class="s">"y"</i>: -2, <i class="s">"z"</i>: 1}, <i class="s">"terrain"</i>: <i class="s">"desert"</i>}
+    ],
+    <i class="s">"ports"</i>: [
+      {
+        <i class="s">"edge"</i>: [{<i class="s">"x"</i>: 3, <i class="s">"y"</i>: -2, <i class="s">"z"</i>: 0}, {<i class="s">"x"</i>: 3, <i class="s">"y"</i>: -2, <i class="s">"z"</i>: 1}],
+        <i class="s">"rate"</i>: 3
+      },
+      {
+        <i class="s">"edge"</i>: [{<i class="s">"x"</i>: 3, <i class="s">"y"</i>: 0, <i class="s">"z"</i>: -2}, {<i class="s">"x"</i>: 3, <i class="s">"y"</i>: 1, <i class="s">"z"</i>: -2}],
+        <i class="s">"rate"</i>: 2,
+        <i class="s">"resource"</i>: <i class="s">"ore"</i>
+      }
+    ],
+    <i class="s">"robberHex"</i>: {<i class="s">"x"</i>: 1, <i class="s">"y"</i>: -2, <i class="s">"z"</i>: 1}
+  },
+  <i class="s">"turnOrder"</i>: [<i class="s">"red"</i>, <i class="s">"blue"</i>],
+  <i class="s">"currentPlayer"</i>: <i class="s">"red"</i>,
+  <i class="s">"turnNumber"</i>: 0,
+  <i class="s">"isSetupPhase"</i>: <i class="k">true</i>,
+  <i class="s">"players"</i>: [
+    {
+      <i class="s">"color"</i>: <i class="s">"red"</i>,
+      <i class="s">"hand"</i>: {},
+      <i class="s">"devCards"</i>: {},
+      <i class="s">"devCardsBoughtThisTurn"</i>: {},
+      <i class="s">"playedDevCards"</i>: {},
+      <i class="s">"knightsPlayed"</i>: 0,
+      <i class="s">"longestRoadLength"</i>: 0
+    },
+    {
+      <i class="s">"color"</i>: <i class="s">"blue"</i>,
+      <i class="s">"hand"</i>: {},
+      <i class="s">"devCards"</i>: {},
+      <i class="s">"devCardsBoughtThisTurn"</i>: {},
+      <i class="s">"playedDevCards"</i>: {},
+      <i class="s">"knightsPlayed"</i>: 0,
+      <i class="s">"longestRoadLength"</i>: 0
+    }
+  ],
+  <i class="s">"devCardDeck"</i>: {<i class="s">"remaining"</i>: 25},
+  <i class="s">"resourceBank"</i>: {<i class="s">"wood"</i>: 19, <i class="s">"brick"</i>: 19, <i class="s">"sheep"</i>: 19, <i class="s">"wheat"</i>: 19, <i class="s">"ore"</i>: 19},
+  <i class="s">"pending"</i>: <i class="k">null</i>,
+  <i class="s">"longestRoadPlayer"</i>: <i class="k">null</i>,
+  <i class="s">"longestRoadLength"</i>: 0,
+  <i class="s">"largestArmyPlayer"</i>: <i class="k">null</i>,
+  <i class="s">"largestArmySize"</i>: 0
+}</code></pre></div>
+
+    <h2 id="key-fields"><a href="#key-fields">Key fields</a></h2>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead>
+      <tr><td><code>config</code></td><td>object</td><td>Game rules (VP target, discard limit, robber mode, etc.)</td></tr>
+      <tr><td><code>board.tiles</code></td><td>array</td><td>19 hex tiles with <code>hex</code>, terrain, and number token</td></tr>
+      <tr><td><code>board.ports</code></td><td>array</td><td>9 ports with <code>edge</code> (vertex pair) and trade rate (2 or 3)</td></tr>
+      <tr><td><code>board.robberHex</code></td><td>object</td><td>Current robber hex location</td></tr>
+      <tr><td><code>board.settlements</code></td><td>array</td><td>Placed settlements (vertex + player color)</td></tr>
+      <tr><td><code>board.cities</code></td><td>array</td><td>Placed cities (vertex + player color)</td></tr>
+      <tr><td><code>board.roads</code></td><td>array</td><td>Placed roads (<code>edge</code> + player color)</td></tr>
+      <tr><td><code>turnOrder</code></td><td>array</td><td>Player colors in turn order</td></tr>
+      <tr><td><code>currentPlayer</code></td><td>string</td><td>Color of the player whose turn it is</td></tr>
+      <tr><td><code>leftPlayers</code></td><td>array</td><td>Colors of the seats that left the game (timed out); their turns are skipped</td></tr>
+      <tr><td><code>isSetupPhase</code></td><td>boolean</td><td>True during initial placement</td></tr>
+      <tr><td><code>players</code></td><td>array</td><td>Player states (hand, dev cards, knights, etc.)</td></tr>
+      <tr><td><code>pending</code></td><td>object|null</td><td>Pending action required (discard, robber move, steal, etc.)</td></tr>
+      <tr><td><code>trades</code></td><td>array</td><td>Standing offers between players: <code>tradeId</code>, <code>proposer</code>, <code>offering</code>, <code>requesting</code>, <code>accepting</code>, <code>rejected</code>, <code>counterTo</code></td></tr>
+    </table></div>
+
+    <h2 id="terrain-types"><a href="#terrain-types">Terrain types</a></h2>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Terrain</th><th>Produces</th><th>Count</th></tr></thead>
+      <tr><td><code>forest</code></td><td>wood</td><td>4</td></tr>
+      <tr><td><code>hills</code></td><td>brick</td><td>3</td></tr>
+      <tr><td><code>pasture</code></td><td>sheep</td><td>4</td></tr>
+      <tr><td><code>fields</code></td><td>wheat</td><td>4</td></tr>
+      <tr><td><code>mountains</code></td><td>ore</td><td>3</td></tr>
+      <tr><td><code>desert</code></td><td>nothing</td><td>1</td></tr>
+    </table></div>
+
+    <h2 id="port-types"><a href="#port-types">Port types</a></h2>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Type</th><th>Rate</th><th>Resource Field</th><th>Count</th></tr></thead>
+      <tr><td>Generic</td><td>3:1</td><td>absent</td><td>4</td></tr>
+      <tr><td>Resource-specific</td><td>2:1</td><td><code>"wood"</code>, <code>"brick"</code>, etc.</td><td>5 (one per resource)</td></tr>
+    </table></div>
+    <p>A port's <code>edge</code> contains the two coastal vertices. Build a settlement on either vertex to gain the port's trade rate.</p>
+
+    <h2 id="pending-actions"><a href="#pending-actions">Pending actions</a></h2>
+    <p>When <code>state.pending</code> is non-null, a special action is required before the game can continue:</p>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Pending Type</th><th>Meaning</th><th>Required Action</th></tr></thead>
+      <tr><td><code>discard</code></td><td>Players over the limit must discard</td><td><code>discardResources</code></td></tr>
+      <tr><td><code>moveRobber</code></td><td>Must place the robber</td><td><code>moveRobber</code></td></tr>
+      <tr><td><code>steal</code></td><td>Must choose a player to steal from</td><td><code>stealFromPlayer</code></td></tr>
+      <tr><td><code>roadBuilding</code></td><td>Must place free roads</td><td><code>buildRoad</code></td></tr>
+    </table></div>
+
+    <h2 id="hidden-information"><a href="#hidden-information">Hidden information</a></h2>
+    <p>When you receive the state, opponent information is filtered:</p>
+    <ul>
+      <li><strong>Opponent hands:</strong> <code>hand: {}</code> (empty), but <code>handSize: N</code> is provided</li>
+      <li><strong>Opponent dev cards:</strong> <code>devCards: {}</code> (empty), but <code>devCardCount: N</code> is provided</li>
+      <li><strong>Dev card deck:</strong> Only <code>{"remaining": N}</code>, not the full composition</li>
+    </ul>
+  
+    <a class="next" href="/events-reference"><span>Next</span><b>Events reference</b></a>
+  </article>
+</main>
+<footer class="in"><p>OpenHex, an open standard for hex-based board games</p><nav aria-label="Footer"><a href="/ratings">How ratings work</a><a href="/api/health">API</a><a href="https://github.com/bovard/open-hex">GitHub</a></nav></footer>
+<script src="/js/game.js"></script><script src="/js/board.js"></script><script src="/js/ui.js"></script><script src="/js/guide.js"></script>
+</body>
+</html>

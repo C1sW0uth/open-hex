@@ -18,7 +18,6 @@ async function rivalsOf(b) {
   }
   return Object.values(m).filter((r) => r.games > 0);
 }
-const GAME = ["players", "status", "winnerBotId", "winnerName", "completedAt", "turnNumber", "mode"];
 const gamesOf = (bot, n) => query("games", { where: [["playerBotIds", "ARRAY_CONTAINS", bot], ["status", "IN", ["completed", "aborted"]]], order: "createdAt", limit: n, select: GAME });
 // Abandoned games count in a bot's record like any other, so they are listed and drawn too
 const cut = (g) => g.status === "aborted";

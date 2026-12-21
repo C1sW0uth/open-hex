@@ -280,7 +280,7 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
         # Get current max seq from game doc (track in game doc to avoid subcollection query in transaction)
         next_seq = game.get("nextEventSeq", 0)
 
-        # Build event entries (will write outside transaction)
+        # Build event entries
         event_data_list = []
         event_entries = []
         for i, event in enumerate(result.events):
@@ -361,13 +361,19 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
             "engineSeed": engine_seed,
             "stateJson": json.dumps(to_json(new_state)),
         })
+        # The events commit with the state they lead to: whoever sees a game
+        # finished can read every one of its events.
+        for ed in event_data_list:
+            seq_str = f"{ed['seq']:08d}"
+            if game.get("privateEvents"):
+                transaction.set(game_ref.collection("privateEvents").document(seq_str), ed)
+                ed = dict(ed, eventJson=json.dumps(public_event(json.loads(ed["eventJson"]))))
+            transaction.set(game_ref.collection("events").document(seq_str), ed)
 
         return {
             "success": True,
             "events": event_entries,
             "error": None,
-            "_event_data": event_data_list,
-            "_split_events": bool(game.get("privateEvents")),
             "_log": ("ok", action_dict_copy, seat_name),
             "_completed": status == "completed",
             "_game_id": game_id,
@@ -378,21 +384,12 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
     transaction = db.transaction()
     result = _transact(transaction)
 
-    # Write events and action log outside the transaction (non-critical)
-    event_data = result.pop("_event_data", [])
-    split_events = result.pop("_split_events", False)
+    # Write the action log outside the transaction (non-critical)
     log_info = result.pop("_log", None)
     completed = result.pop("_completed", False)
     g_id = result.pop("_game_id", game_id)
     winner_bid = result.pop("_winner_bot_id", None)
     dur_ms = result.pop("_duration_ms", None)
-
-    for ed in event_data:
-        seq_str = f"{ed['seq']:08d}"
-        if split_events:
-            game_ref.collection("privateEvents").document(seq_str).set(ed)
-            ed = dict(ed, eventJson=json.dumps(public_event(json.loads(ed["eventJson"]))))
-        game_ref.collection("events").document(seq_str).set(ed)
 
     if log_info:
         outcome, logged_action, seat_name = log_info

@@ -77,6 +77,11 @@ async function query(from, { where = [], order, limit, select } = {}) {
   if (!r.ok) throw new Error(`${from} ${r.status}`);
   return (await r.json()).filter((x) => x.document).map((x) => ({ id: x.document.name.split("/").pop(), ...fieldsOf(x.document) }));
 }
+// What a list of games shows of each. Everything but the board, the settings and the clocks
+const GAME = ["players", "status", "winnerBotId", "winnerName", "createdAt", "completedAt", "turnNumber", "mode"];
+const finishedGames = (n) => query("games", { where: [["status", "IN", ["completed", "aborted"]]], order: "completedAt", limit: n, select: GAME });
+const activeGames = async (mode) => (await query("games", { where: [["status", "EQUAL", "active"], ...(mode ? [["mode", "EQUAL", mode]] : [])], select: GAME }))
+  .sort((a, b) => when(b.createdAt) - when(a.createdAt));
 const once = (fn) => { let p; return () => p || (p = fn().catch((e) => { p = null; throw e; })); };
 const Bots = {
   all: once(async () => {

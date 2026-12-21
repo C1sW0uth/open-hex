@@ -665,8 +665,7 @@ hint(".seat", (el) => (el.getAttribute("aria-pressed") === "true" ? "Show every 
 function hold() { chosen = match.info.id; }
 const fail = () => { if (!match.info) $("state").textContent = "The match feed isn't answering. Reload to try again."; };
 async function recent(n) {
-  const snap = await db.collection("games").where("status", "in", ["completed", "aborted"]).orderBy("completedAt", "desc").limit(n).get();
-  recentGames = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.status === "completed");
+  recentGames = (await finishedGames(n)).filter((g) => g.status === "completed");
   document.dispatchEvent(new CustomEvent("recent", { detail: recentGames }));
   if (!match.info) pick();
 }
@@ -717,11 +716,18 @@ document.addEventListener("finished", () => {
   clearTimeout(waiting);
   if (!chosen) waiting = setTimeout(async () => { await recent(24).catch(() => {}); pick(); }, 12000);
 });
-db.collection("games").where("status", "==", "active").limit(4).onSnapshot((snap) => {
+const fresh = (g) => Date.now() - when(g.createdAt) < 3 * 36e5;
+// A match's own page only links to the others, so now and then is enough
+async function others() {
+  if (!document.hidden) await activeGames().then((gs) => { liveGames = gs.filter(fresh).slice(0, 4); drawLive(); }, () => {});
+  setTimeout(others, 30000);
+}
+// The home page plays them, so it follows them whole: a match starts there from its board
+if (OWN_PAGE) others();
+else db.collection("games").where("status", "==", "active").limit(4).onSnapshot((snap) => {
   const ids = () => liveGames.map((g) => g.id).join(), before = ids();
-  liveGames = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.boardJson && Date.now() - when(g.createdAt) < 3 * 36e5)
+  liveGames = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.boardJson && fresh(g))
     .sort((a, b) => when(b.createdAt) - when(a.createdAt));
-  if (OWN_PAGE) return drawLive();
   if (ids() === before && match.info) return;
   // A match that just ended finishes on screen before the page moves on
   if (match.info?.live && !liveGames.some((g) => g.id === match.info.id)) {

@@ -95,6 +95,8 @@ The engine tests use the standard library's `unittest`:
 python3 -m unittest discover -s firebase/functions/tests -t firebase/functions
 ```
 
+With Node.js installed they also check the website's scripts, `game.js` against the engine among them.
+
 ## Run your own server
 
 1. Create a Firebase project on the Blaze plan with Firestore and Cloud Storage enabled. The scheduled matchmaker needs Cloud Scheduler.

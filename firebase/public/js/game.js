@@ -10,7 +10,8 @@ function newState(order, board) {
     color: c, hand: {}, unknown: 0, dev: {}, devUnknown: 0, knights: 0, road: 0, vp: 0, hiddenVp: 0,
     longestRoad: false, largestArmy: false, left: false,
   };
-  return { players, order, roads: [], buildings: [], robber: board.robber || null, turn: 0, dice: null, current: order[0], winner: null };
+  // setup: the seats still to place, first to last and back again
+  return { players, order, setup: [...order, ...[...order].reverse()], roads: [], buildings: [], robber: board.robber || null, turn: 0, dice: null, current: order[0], winner: null };
 }
 
 const give = (p, res) => { for (const [r, n] of Object.entries(res || {})) p.hand[r] = (p.hand[r] || 0) + n; };
@@ -50,6 +51,13 @@ function roadLength(state, color) {
   return Math.max(0, ...Object.keys(at).map(walk));
 }
 
+// Whose turn follows c's; a seat that left has none
+const nextSeat = (s, c) => { const i = s.order.indexOf(c); return [...s.order.slice(i + 1), ...s.order.slice(0, i + 1)].find((q) => !s.players[q].left) || s.current; };
+function nextPlacer(s) {
+  do s.setup.shift(); while (s.setup.length && s.players[s.setup[0]].left);
+  s.current = s.setup[0] || s.order.find((c) => !s.players[c].left) || s.current;
+}
+
 function applyEvent(s, ev) {
   const p = s.players[ev.player];
   const award = (flag) => {
@@ -71,6 +79,7 @@ function applyEvent(s, ev) {
       s.roads.push({ a: vkey(a), b: vkey(b), va: a, vb: b, player: ev.player });
       if (ev.type === "roadBuilt") take(p, { wood: 1, brick: 1 });
       p.road = roadLength(s, ev.player);
+      if (ev.type === "setupRoadPlaced") nextPlacer(s);
       break;
     }
     case "cityBuilt": {
@@ -87,8 +96,7 @@ function applyEvent(s, ev) {
     case "diceRolled": s.dice = [ev.die1, ev.die2]; s.current = ev.player; s.turn ||= 1; break;
     case "turnEnded": {
       s.turn = (ev.turnNumber || s.turn) + 1; // the event carries the turn that ended
-      const alive = s.order.filter((c) => !s.players[c].left);
-      s.current = alive[(alive.indexOf(ev.player) + 1) % alive.length] || s.current;
+      s.current = nextSeat(s, ev.player);
       break;
     }
     case "devCardBought":
@@ -130,7 +138,7 @@ function applyEvent(s, ev) {
       take(p, ev.offering); give(p, ev.requesting);
       if (s.players[ev.partner]) { take(s.players[ev.partner], ev.requesting); give(s.players[ev.partner], ev.offering); }
       break;
-    case "playerLeft": if (p) { p.hand = {}; p.unknown = 0; p.left = true; } break;
+    case "playerLeft": if (p) { p.hand = {}; p.unknown = 0; p.left = true; if (s.setup.length && s.current === ev.player) nextPlacer(s); } break;
     case "longestRoadAwarded": award("longestRoad"); break;
     case "largestArmyAwarded": award("largestArmy"); break;
     case "gameWon": s.winner = ev.player; if (p && ev.victoryPoints) { p.vp = ev.victoryPoints; p.hiddenVp = 0; } break;

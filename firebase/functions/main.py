@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -583,7 +584,7 @@ def get_game_replay(game_id):
     # Fallback: assemble from Firestore events
     replay = replay_json(game_id, game, db)
     resp = jsonify(replay)
-    # The events are written just after the status: keep no replay that lacks some
+    # A game from before events were saved with their move may lack some: do not keep that
     if len(replay["events"]) == game.get("nextEventSeq", 0):
         resp.headers["Cache-Control"] = REPLAY_CACHE
     return resp
@@ -660,6 +661,10 @@ def get_leaderboard(mode):
 
 @app.route("/api/matchmaker/trigger", methods=["POST"])
 def trigger_matchmaking():
+    """Matchmaking on demand, for local testing: the emulator runs no
+    schedules. The deployed API runs it every minute and has no such route."""
+    if os.environ.get("FUNCTIONS_EMULATOR") != "true":
+        return jsonify({"detail": "Not found"}), 404
     game_ids = run_matchmaking()
     return jsonify({"games_created": len(game_ids), "game_ids": game_ids})
 
@@ -698,7 +703,23 @@ def health():
     max_instances=10,
 )
 def api(req: https_fn.Request) -> https_fn.Response:
-    """Single HTTP function serving the entire REST API."""
+    """The REST API, the bots' moves above all."""
+    return _serve(req)
+
+
+# What the website downloads, apart from `api` so that visitors never take an
+# instance from a bot's move. firebase.json sends it replays and stats.
+@https_fn.on_request(
+    memory=options.MemoryOption.MB_512,
+    timeout_sec=60,
+    max_instances=5,
+)
+def site(req: https_fn.Request) -> https_fn.Response:
+    """Replays and site-wide counts."""
+    return _serve(req)
+
+
+def _serve(req: https_fn.Request) -> https_fn.Response:
     with app.request_context(req.environ):
         rv = app.full_dispatch_request()
         return https_fn.Response(

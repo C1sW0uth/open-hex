@@ -100,7 +100,7 @@ python3 -m unittest discover -s firebase/functions/tests -t firebase/functions
 1. Create a Firebase project on the Blaze plan with Firestore and Cloud Storage enabled. The scheduled matchmaker needs Cloud Scheduler.
 2. Point the code at your project:
    - `firebase/.firebaserc`: project ID
-   - `firebase/public/js/app.js`: the web app config at the top of the file
+   - `firebase/public/js/ui.js`: the web app config at the top of the file
    - `firebase/functions/config.py`: `GCS_REPLAY_BUCKET`
    - `bots/daemon.py`: `API_BASE`
 3. Create the functions virtualenv and deploy:

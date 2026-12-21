@@ -14,16 +14,14 @@ from flask import Flask, request, jsonify
 
 from google.cloud import storage as gcs
 
-from openhex.types import PlayerColor
 from openhex.json_codec import (
-    _config_from_json, _board_from_json, _event_from_json, game_log_to_json,
     convert_state_to_indices, convert_event_to_indices, strip_static_board,
     convert_state_field_names, convert_event_field_names, normalize_action_fields,
     _hex_dict_to_index, _edge_dicts_to_index,
 )
 
 from services.game_manager import (
-    process_action, check_timeouts, create_game, _now_iso, load_state_json, event_docs,
+    process_action, check_timeouts, create_game, _now_iso, load_state_json, event_docs, replay_json,
 )
 from services.hidden_info import filter_state_for_player, filter_event_for_player
 from services.matchmaker import run_matchmaking
@@ -551,6 +549,11 @@ def submit_action(bot, game_id):
     })
 
 
+# A finished game's replay never changes. A day, not longer, so that a field
+# added to the replay reaches everyone
+REPLAY_CACHE = "public, max-age=86400"
+
+
 @app.route("/api/games/<game_id>/replay")
 def get_game_replay(game_id):
     db = _get_db()
@@ -572,20 +575,18 @@ def get_game_replay(game_id):
                 response=blob.download_as_bytes(),
                 status=200,
                 mimetype="application/json",
+                headers={"Cache-Control": REPLAY_CACHE},
             )
     except Exception:
         pass  # Fall through to Firestore assembly
 
     # Fallback: assemble from Firestore events
-    config = _config_from_json(json.loads(game["configJson"]))
-    board = _board_from_json(json.loads(game["boardJson"]))
-
-    events = [_event_from_json(json.loads(edata["eventJson"]))
-              for edata in event_docs(game_id, game, db=db)]
-
-    turn_order = [PlayerColor(c) for c in json.loads(game["turnOrderJson"])]
-    game_log = game_log_to_json(config, board, turn_order, events)
-    return jsonify(game_log)
+    replay = replay_json(game_id, game, db)
+    resp = jsonify(replay)
+    # The events are written just after the status: keep no replay that lacks some
+    if len(replay["events"]) == game.get("nextEventSeq", 0):
+        resp.headers["Cache-Control"] = REPLAY_CACHE
+    return resp
 
 
 @app.route("/api/games/<game_id>/action-log")

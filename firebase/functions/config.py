@@ -12,7 +12,7 @@ ACTION_TIMEOUT_SECONDS = 60
 TIMEOUT_STRIKES = 3
 RENAME_COOLDOWN_SECONDS = 24 * 60 * 60   # a bot may change its name once a day
 INITIAL_ELO = 1500.0
-# Only bots that played within this many days are rated and ranked (app.js
+# Only bots that played within this many days are rated and ranked (js/ui.js
 # ACTIVE_DAYS hides the others from the leaderboard)
 ACTIVE_DAYS = 30
 GCS_REPLAY_BUCKET = "openhex-replays"

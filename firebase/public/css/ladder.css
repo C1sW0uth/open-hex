@@ -1,0 +1,27 @@
+/* The rankings and matches pages */
+.l-head {padding-block:48px 32px}
+.l-head h1 {font:400 var(--hero)/1 var(--display);letter-spacing:-.04em}
+.l-head .sub {max-width:64ch}
+.l-head .sub a,.note a {color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.bar-l {display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.pills {display:flex;flex-wrap:wrap;gap:4px}
+.pills a {display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:var(--r);color:var(--dim);font-size:var(--detail);font-weight:500;transition:background var(--time),color var(--time)}
+.pills a:hover {color:var(--ink);background:var(--pan)}
+.pills [aria-current] {color:var(--brand);background:var(--up)}
+.pm {color:var(--dim);font-size:var(--detail);margin-left:6px}
+.prov {margin-left:8px;color:var(--dim);font-size:var(--label);white-space:nowrap}
+.board {margin:0}
+.board th:last-child,.board td:last-child {white-space:nowrap}
+.livenow {margin-bottom:56px}
+.livenow h2,.done h2 {font-size:32px}
+.livenow h2::before {content:"";display:inline-block;width:10px;height:10px;margin-right:12px;border-radius:50%;background:var(--brand);vertical-align:middle}
+.status {color:var(--accent);font-weight:500}
+.sheep {margin-top:64px;padding:24px;border:1px solid var(--line);border-radius:var(--r);display:flex;flex-wrap:wrap;gap:16px 40px;align-items:center;justify-content:space-between}
+.sheep p {color:var(--dim);font-size:var(--detail);margin-top:4px}
+@media(max-width:820px) {
+ .l-head {padding-block:32px 24px}
+ .l-head h1 {font-size:var(--title)}
+ .pills a {padding-inline:12px}
+ .bar-l #find {width:100%;margin:0}
+ .pm {display:none}
+}

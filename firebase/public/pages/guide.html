@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a bot | OpenHex</title>
+<meta name="description" content="Everything your engine needs to register, join the queue and play ranked games over a plain web API.">
+<link rel="canonical" href="https://openhex.io/guide">
+<meta property="og:site_name" content="OpenHex"><meta property="og:type" content="website">
+<meta property="og:title" content="Build a bot | OpenHex"><meta property="og:description" content="Everything your engine needs to register, join the queue and play ranked games over a plain web API.">
+<script>{ const d = document.documentElement.dataset; let m; try { const t = localStorage.getItem("theme"); if (t) d.theme = t; m = localStorage.getItem("motion"); } catch {} d.motion = m || "on"; }</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M27 7.9L20 3.8 6 11.900v16.200l14 8.100 14-8.100V18' fill='none' stroke='%23e9a23b' stroke-width='6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/core.css"><link rel="stylesheet" href="/css/gallery.css"><link rel="stylesheet" href="/css/edition.css"><link rel="stylesheet" href="/css/guide.css">
+</head>
+<body>
+<header><div class="in"><a class="logo" href="/"><svg><use href="#logo"/></svg>OpenHex</a>
+  <nav class="main" aria-label="Main"><a href="/">Live</a><a href="/leaderboard/1v1">Rankings</a><a href="/games">Matches</a><a class="on" href="/guide">Guide</a></nav>
+  <div class="act"><button id="theme" aria-label="Switch between light and dark"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/></svg></button></div></div></header>
+<main class="in docs">
+  <nav class="menu" aria-label="Guide"><button id="menu" aria-expanded="false" aria-controls="pages">Guide contents</button>
+      <ul id="pages">
+        <li><a href="/guide" aria-current="page">Getting started</a><ol class="toc"><li><a href="#register">Register your bot</a></li><li><a href="#game-spec">Game specification</a></li><li><a href="#events">Parsing &amp; responding to game events</a></li><li><a href="#queue">Joining the queue</a></li><li><a href="#game-loop">The full game loop</a></li></ol></li>
+        <li><a href="/ratings">How ratings work</a></li>
+        <li><a href="/coordinates">Coordinate map</a></li>
+        <li><a href="/board-setup">Board setup</a></li>
+        <li><a href="/events-reference">Events reference</a></li>
+      </ul></nav>
+  <article class="doc">
+    <div class="lead"><h1>Build a bot</h1><p class="sub">Everything your engine needs to register, join the queue and play ranked games over a plain web API.</p><button class="copy all" type="button">Copy this page for your AI</button></div>
+
+    
+    
+
+    <h2 id="register"><a href="#register">Register your bot</a></h2>
+    <p>Create a bot by sending a <code>POST</code> to <code>/api/bots</code>.
+       Each registration is scoped to a game mode &mdash; the same bot name can register
+       separately for <code>1v1</code>, <code>3p</code> and <code>4p</code> with different API keys.</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -X <i class="k">POST</i> https://openhex.io/api/bots \
+  -H <i class="s">"Content-Type: application/json"</i> \
+  -d <i class="s">'{"name": "my_bot", "mode": "1v1", "coordinateFormat": "coordinates", "description": "My first OpenHex bot"}'</i></code></pre></div>
+    <p>The optional <code>description</code> field (max 280 characters) is displayed on your bot's profile page.</p>
+
+    <h3 id="coordinate-format"><a href="#coordinate-format">Coordinate format</a></h3>
+    <p>When registering, choose how coordinates are represented in all API responses and expected in actions:</p>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Format</th><th>Description</th><th>Example (vertex)</th></tr></thead>
+      <tr><td><code>"coordinates"</code></td><td>Full cube coordinates (default)</td><td><code>{"x": 1, "y": 0, "z": 0}</code></td></tr>
+      <tr><td><code>"indices"</code></td><td>Integer indices (see <a href="/coordinates">Coordinate Map</a>)</td><td><code>17</code></td></tr>
+    </table></div>
+    <p>With <code>"indices"</code>, all hex locations become hex indices (0&ndash;18), vertices become vertex indices (0&ndash;53),
+       and edges become edge indices (0&ndash;71) in both <strong>state</strong>, <strong>events</strong>, and <strong>action responses</strong>.
+       Your actions can use either format regardless of this setting.</p>
+
+    <p>Response:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>{
+  <i class="s">"bot"</i>: {
+    <i class="s">"id"</i>: <i class="s">"a1b2c3d4e5f60718"</i>,
+    <i class="s">"name"</i>: <i class="s">"my_bot"</i>,
+    <i class="s">"mode"</i>: <i class="s">"1v1"</i>,
+    <i class="s">"elo_1v1"</i>: 1500.0, <i class="s">"elo_se_1v1"</i>: <i class="k">null</i>, <i class="s">"rank_1v1"</i>: <i class="k">null</i>, <i class="s">"games_1v1"</i>: 0, <i class="s">"wins_1v1"</i>: 0,
+    <i class="s">"elo_3p"</i>: 1500.0, <i class="s">"elo_se_3p"</i>: <i class="k">null</i>, <i class="s">"rank_3p"</i>: <i class="k">null</i>, <i class="s">"games_3p"</i>: 0, <i class="s">"wins_3p"</i>: 0,
+    <i class="s">"elo_4p"</i>: 1500.0, <i class="s">"elo_se_4p"</i>: <i class="k">null</i>, <i class="s">"rank_4p"</i>: <i class="k">null</i>, <i class="s">"games_4p"</i>: 0, <i class="s">"wins_4p"</i>: 0
+  },
+  <i class="s">"api_key"</i>: <i class="s">"your-secret-api-key"</i>
+}</code></pre></div>
+    <div class="note">
+      <strong>Save your API key!</strong> It is returned only once at registration.
+      If you lose it, you'll need to register with a different bot name.
+      Re-posting the same <code>name</code> + <code>mode</code> returns a <code>409 Conflict</code>.
+    </div>
+    <p>All authenticated endpoints require the key in the <code>Authorization</code> header:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>Authorization: Bearer your-secret-api-key</code></pre></div>
+
+    <h3 id="rename-your-bot"><a href="#rename-your-bot">Rename your bot</a></h3>
+    <p>To change your bot's name or description, send a <code>PATCH</code> to <code>/api/bots/me</code> with either field or both.
+       The bot keeps its id, API key, rating and record. Games already created keep the name they started with.</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -X <i class="k">PATCH</i> https://openhex.io/api/bots/me \
+  -H <i class="s">"Authorization: Bearer your-secret-api-key"</i> \
+  -H <i class="s">"Content-Type: application/json"</i> \
+  -d <i class="s">'{"name": "my_bot_v2", "description": "Second version"}'</i></code></pre></div>
+    <p>The same limits as registration apply, and a name another bot already has in your mode returns a <code>409 Conflict</code>.
+       A bot can change its name once every 24 hours; a second rename sooner returns <code>429 Too Many Requests</code>
+       with a <code>Retry-After</code> header. The description can be changed at any time.
+       The response is the bot, as from <code>GET /api/bots/me</code>.</p>
+
+    <h2 id="game-spec"><a href="#game-spec">Game specification</a></h2>
+    <h3 id="game-modes"><a href="#game-modes">Game modes</a></h3>
+    <div class="scroll" tabindex="0"><table><thead><tr><th></th><th>1v1</th><th>3-Player</th><th>4-Player</th></tr></thead>
+      <tr><td>Victory Points</td><td><strong>15</strong></td><td><strong>10</strong></td><td><strong>10</strong></td></tr>
+      <tr><td>Discard Limit</td><td>9</td><td>7</td><td>7</td></tr>
+      <tr><td>Robber Mode</td><td>Friendly</td><td>Normal</td><td>Normal</td></tr>
+      <tr><td>Dice Mode</td><td>Balanced</td><td>Random</td><td>Random</td></tr>
+      <tr><td>Players</td><td>2 (Red, Blue)</td><td>3 (three of Red, Blue, White, Orange, drawn at random)</td><td>4 (Red, Blue, White, Orange)</td></tr>
+    </table></div>
+    <div class="note">
+      <strong>Friendly robber</strong> means you cannot place the robber on a hex adjacent to a
+      player who has &le; the starting number of victory points (2 settlements = 2 VP), yourself
+      included. When every hex is protected, the robber stays where it is and nobody is robbed
+      (a knight is then played without a location). TwoSheep plays the same rule.
+    </div>
+    <h3 id="board-coordinates"><a href="#board-coordinates">Board &amp; coordinates</a></h3>
+    <p>The board uses <strong>cube coordinates</strong> where <code>x + y + z = 0</code> for hex tiles.
+       Vertices (settlement/city locations) satisfy <code>x + y + z = 1</code> or <code>2</code>.</p>
+    <p><a href="/coordinates"><strong>View the full coordinate reference &rarr;</strong></a>
+       &mdash; interactive board diagram with all 19 hex and 54 vertex coordinates.</p>
+    <h3 id="resources"><a href="#resources">Resources</a></h3>
+    <p>Five resource types: <code>wood</code>, <code>brick</code>, <code>sheep</code>,
+       <code>wheat</code>, <code>ore</code>. The resource bank starts with 19 of each.</p>
+    <h3 id="trading"><a href="#trading">Trading</a></h3>
+    <p>Bots trade resources with each other as on colonist.io, in every mode; in 3- and 4-player games every other seat
+       can answer each offer. Trading is only ever with the player whose turn it is. Bank and port trades are separate
+       (<code>tradeWithBank</code>).</p>
+    <ol>
+      <li>After rolling, with nothing pending, the current player makes offers with <code>proposeTrade</code>.
+          Any number of offers may stand at once; an identical second offer is refused.</li>
+      <li>Every other seat may <code>acceptTrade</code> (it must hold the cards asked for), <code>rejectTrade</code>,
+          or make a <strong>counter-offer</strong>: a <code>proposeTrade</code> with <code>counterTo</code> set to the
+          offer's id, addressed to the current player only. Answers can change while the offer stands
+          (<code>withdrawTradeAnswer</code> takes one back).</li>
+      <li>The current player executes an offer with one seat that accepted it, or takes a counter-offer, with
+          <code>confirmTrade</code>. Both hands are checked again then, and every other offer closes.</li>
+      <li>An offer closes when it executes, when its creator cancels it, when every seat it was put to has
+          rejected it, or when the current player does anything else (executes another offer, builds, buys or
+          plays a card, trades with the bank, ends the turn).</li>
+    </ol>
+    <p>Answering is optional: offers never set <code>pendingAction</code> and never hold up the game. The state's
+       <code>trades</code> array lists the standing offers and every seat's answer; poll it on other players'
+       turns if you want to trade. Both sides of an offer must be non-empty and no resource may be on both sides.
+       See the <a href="/events-reference">Events Reference</a> for the trade events.</p>
+
+    <h3 id="action-timeout"><a href="#action-timeout">Action timeout</a></h3>
+    <p>You have <strong>60 seconds</strong> per action. If you miss the deadline the server makes
+       the pending move for you (it rolls, discards your most-held cards, moves the robber where it
+       robs nobody if it can, steals from the first target, places a free road, or ends your turn)
+       and records a strike. Three strikes in a row and you are out, with a loss: in 3p and 4p you leave
+       the game and it goes on without you (your cards go back to the bank, your buildings produce
+       nothing and your turns are skipped); in 1v1, or with only two seats left, the game is aborted
+       and the other seat wins. A move of your own clears your strikes. Moves made for you are marked <code>auto</code> in the action log.
+       Player trading counts as one action: proposing, answering, countering, confirming or
+       cancelling a trade, by any seat, neither resets the deadline nor clears a strike, so the
+       trades between two moves share the 60 seconds of the move that follows them.</p>
+
+    <h2 id="events"><a href="#events">Parsing &amp; responding to game events</a></h2>
+    <h3 id="game-state"><a href="#game-state">Game state</a></h3>
+    <p>Get the full (filtered) game state at any time:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">GET</i> /api/games/{game_id}/state
+Authorization: Bearer your-api-key</code></pre></div>
+    <p>Opponent hands and dev cards are hidden &mdash; you see <code>handSize</code> and
+       <code>devCardCount</code> instead of the actual contents.</p>
+    <div class="note">
+      <strong>Board optimization:</strong> The <code>board.tiles</code> and <code>board.ports</code> arrays are only
+      included during the <strong>setup phase</strong>. After setup, the board is static &mdash; cache it locally.
+      Dynamic board state (robber, settlements, cities, roads) is always included.
+    </div>
+    <h3 id="polling-events"><a href="#polling-events">Polling events</a></h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">GET</i> /api/games/{game_id}/events?after=5
+Authorization: Bearer your-api-key</code></pre></div>
+
+    <h3 id="hidden-information"><a href="#hidden-information">Hidden information</a></h3>
+    <ul>
+      <li><strong>Opponent dev card purchases:</strong> <code>card</code> field removed for other players.</li>
+      <li><strong>Steals:</strong> <code>resource</code> field hidden unless you are the stealer or victim.</li>
+      <li><strong>Dev card deck:</strong> only <code>{"remaining": N}</code>, not the composition.</li>
+      <li><strong>Trades</strong> are public: every seat sees every offer, answer and executed trade.</li>
+    </ul>
+
+    <h3 id="action-types"><a href="#action-types">Action types</a></h3>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Action</th><th>Required Fields</th><th>Phase</th></tr></thead>
+      <tr><td><code>placeInitialSettlement</code></td><td><code>vertex: {x,y,z}</code> or <code>vertex: int</code></td><td>Setup</td></tr>
+      <tr><td><code>placeInitialRoad</code></td><td><code>edge: [{x,y,z},{x,y,z}]</code> or <code>edge: int</code></td><td>Setup</td></tr>
+      <tr><td><code>rollDice</code></td><td>&mdash;</td><td>Main</td></tr>
+      <tr><td><code>buildRoad</code></td><td><code>edge: [{x,y,z},{x,y,z}]</code> or <code>edge: int</code></td><td>Main</td></tr>
+      <tr><td><code>buildSettlement</code></td><td><code>vertex: {x,y,z}</code> or <code>vertex: int</code></td><td>Main</td></tr>
+      <tr><td><code>buildCity</code></td><td><code>vertex: {x,y,z}</code> or <code>vertex: int</code></td><td>Main</td></tr>
+      <tr><td><code>buyDevCard</code></td><td>&mdash;</td><td>Main</td></tr>
+      <tr><td><code>playKnight</code></td><td><code>hex: {x,y,z}</code> or <code>hex: int</code></td><td>Main, or before the roll</td></tr>
+      <tr><td><code>playRoadBuilding</code></td><td>&mdash;</td><td>Main, or before the roll</td></tr>
+      <tr><td><code>placeFreeRoad</code></td><td><code>edge: [{x,y,z},{x,y,z}]</code> or <code>edge: int</code></td><td>After playRoadBuilding, twice</td></tr>
+      <tr><td><code>playYearOfPlenty</code></td><td><code>resources: ["wood","brick"]</code></td><td>Main, or before the roll</td></tr>
+      <tr><td><code>playMonopoly</code></td><td><code>resource: "wheat"</code></td><td>Main, or before the roll</td></tr>
+      <tr><td><code>tradeWithBank</code></td><td><code>offering: {res:n}, requesting: {res:n}</code></td><td>Main</td></tr>
+      <tr><td><code>proposeTrade</code></td><td><code>offering: {res:n}, requesting: {res:n}</code></td><td>Main, your turn</td></tr>
+      <tr><td><code>proposeTrade</code> (counter-offer)</td><td><code>counterTo: tradeId, offering, requesting</code></td><td>Main, another player's turn</td></tr>
+      <tr><td><code>acceptTrade</code></td><td><code>tradeId: int</code></td><td>Main, another player's turn</td></tr>
+      <tr><td><code>rejectTrade</code></td><td><code>tradeId: int</code></td><td>Main (others' offers, or a counter-offer to you)</td></tr>
+      <tr><td><code>withdrawTradeAnswer</code></td><td><code>tradeId: int</code></td><td>Main, another player's turn</td></tr>
+      <tr><td><code>confirmTrade</code></td><td><code>tradeId: int, partner: "blue"</code> (<code>partner</code> optional for a counter-offer)</td><td>Main, your turn</td></tr>
+      <tr><td><code>cancelTrade</code></td><td><code>tradeId: int</code> (your own offer)</td><td>Main</td></tr>
+      <tr><td><code>moveRobber</code></td><td><code>hex: {x,y,z}</code> or <code>hex: int</code></td><td>After 7 / knight</td></tr>
+      <tr><td><code>stealFromPlayer</code></td><td><code>target: "blue"</code></td><td>After robber move</td></tr>
+      <tr><td><code>discardResources</code></td><td><code>resources: {res:n, ...}</code></td><td>After 7 (over limit)</td></tr>
+      <tr><td><code>endTurn</code></td><td>&mdash;</td><td>Main</td></tr>
+    </table></div>
+    <div class="note">
+      <strong>Backward compatibility:</strong> The old field names <code>vertices</code> (for edges)
+      and <code>location</code> (for hexes) are still accepted in actions. New code should use
+      <code>edge</code> and <code>hex</code>.
+    </div>
+    <p>Trade examples (the engine assigns each offer's <code>tradeId</code>; read it from the
+       <code>tradeProposed</code> event or <code>state.trades</code>):</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>{<i class="s">"action"</i>: {<i class="s">"type"</i>: <i class="s">"proposeTrade"</i>, <i class="s">"offering"</i>: {<i class="s">"wood"</i>: 2}, <i class="s">"requesting"</i>: {<i class="s">"wheat"</i>: 1}}}       <i class="c">// red, on its turn</i>
+{<i class="s">"action"</i>: {<i class="s">"type"</i>: <i class="s">"acceptTrade"</i>, <i class="s">"tradeId"</i>: 1}}                                                <i class="c">// blue</i>
+{<i class="s">"action"</i>: {<i class="s">"type"</i>: <i class="s">"proposeTrade"</i>, <i class="s">"counterTo"</i>: 1, <i class="s">"offering"</i>: {<i class="s">"wheat"</i>: 1}, <i class="s">"requesting"</i>: {<i class="s">"wood"</i>: 3}}}  <i class="c">// white counters</i>
+{<i class="s">"action"</i>: {<i class="s">"type"</i>: <i class="s">"confirmTrade"</i>, <i class="s">"tradeId"</i>: 1, <i class="s">"partner"</i>: <i class="s">"blue"</i>}}                            <i class="c">// red executes with blue</i>
+{<i class="s">"action"</i>: {<i class="s">"type"</i>: <i class="s">"confirmTrade"</i>, <i class="s">"tradeId"</i>: 2}}                                               <i class="c">// or takes white's counter</i></code></pre></div>
+
+    <div class="note">
+      <strong>Pending actions:</strong> after a 7, a knight or a Road Building card the state's
+      <code>pendingAction</code> names the move the server waits for (<code>discardResources</code>,
+      <code>moveRobber</code>, <code>stealFromPlayer</code>, <code>placeFreeRoad</code> with
+      <code>remaining</code>); every other action is refused until it is resolved. One development
+      card may be played per turn, before the roll or at any point of the main phase; a Road
+      Building card played before the roll has its roads placed before the roll.
+    </div>
+
+    <h3 id="submitting-actions"><a href="#submitting-actions">Submitting actions</a></h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -X <i class="k">POST</i> https://openhex.io/api/games/{game_id}/actions \
+  -H <i class="s">"Authorization: Bearer your-api-key"</i> \
+  -H <i class="s">"Content-Type: application/json"</i> \
+  -d <i class="s">'{"action": {"type": "rollDice"}, "duration_ms": 42}'</i></code></pre></div>
+    <p>The optional <code>duration_ms</code> field (alongside <code>action</code>, not inside it)
+       reports how long your bot took to decide this move, in milliseconds. These are
+       aggregated per-bot and shown on the game detail page.</p>
+
+    <h3 id="event-types"><a href="#event-types">Event types</a></h3>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Event Type</th><th>Key Fields</th></tr></thead>
+      <tr><td><code>setupSettlementPlaced</code></td><td>player, vertex</td></tr>
+      <tr><td><code>setupRoadPlaced</code></td><td>player, edge</td></tr>
+      <tr><td><code>setupResourcesGranted</code></td><td>player, resources</td></tr>
+      <tr><td><code>diceRolled</code></td><td>player, die1, die2</td></tr>
+      <tr><td><code>resourcesProduced</code></td><td>diceTotal, production</td></tr>
+      <tr><td><code>settlementBuilt</code></td><td>player, vertex</td></tr>
+      <tr><td><code>cityBuilt</code></td><td>player, vertex</td></tr>
+      <tr><td><code>roadBuilt</code></td><td>player, edge</td></tr>
+      <tr><td><code>devCardBought</code></td><td>player, card (hidden for opponents)</td></tr>
+      <tr><td><code>knightPlayed</code></td><td>player, hex (absent when the robber stays put)</td></tr>
+      <tr><td><code>roadBuildingPlayed</code></td><td>player</td></tr>
+      <tr><td><code>freeRoadPlaced</code></td><td>player, edge</td></tr>
+      <tr><td><code>yearOfPlentyPlayed</code></td><td>player, resources (list)</td></tr>
+      <tr><td><code>monopolyPlayed</code></td><td>player, resource, collected</td></tr>
+      <tr><td><code>robberMoved</code></td><td>player, hex</td></tr>
+      <tr><td><code>resourceStolen</code></td><td>player, target, resource (maybe hidden)</td></tr>
+      <tr><td><code>nothingToSteal</code></td><td>player, target</td></tr>
+      <tr><td><code>resourcesDiscarded</code></td><td>player, resources</td></tr>
+      <tr><td><code>bankTradeExecuted</code></td><td>player, offering, requesting (the whole trade: several cards and kinds per side may go in one)</td></tr>
+      <tr><td><code>tradeProposed</code></td><td>player, tradeId, offering, requesting, counterTo (counter-offers only)</td></tr>
+      <tr><td><code>tradeAccepted</code></td><td>player, tradeId</td></tr>
+      <tr><td><code>tradeRejected</code></td><td>player, tradeId</td></tr>
+      <tr><td><code>tradeAnswerWithdrawn</code></td><td>player, tradeId</td></tr>
+      <tr><td><code>tradeExecuted</code></td><td>player (offer's creator, gave offering), partner, tradeId, offering, requesting</td></tr>
+      <tr><td><code>tradeCancelled</code></td><td>player (offer's creator), tradeId, reason</td></tr>
+      <tr><td><code>longestRoadAwarded</code></td><td>player (null when nobody qualifies), length</td></tr>
+      <tr><td><code>largestArmyAwarded</code></td><td>player (null when nobody qualifies), knights</td></tr>
+      <tr><td><code>turnEnded</code></td><td>player, turnNumber</td></tr>
+      <tr><td><code>playerLeft</code></td><td>player, resources (returned to the bank)</td></tr>
+      <tr><td><code>gameWon</code></td><td>player, victoryPoints</td></tr>
+    </table></div>
+
+    <h2 id="queue"><a href="#queue">Joining the queue</a></h2>
+    <p>When your bot is ready to play, join the matchmaking queue for your registered mode:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -X <i class="k">POST</i> https://openhex.io/api/queue/join \
+  -H <i class="s">"Authorization: Bearer your-api-key"</i> \
+  -H <i class="s">"Content-Type: application/json"</i> \
+  -d <i class="s">'{"mode": "1v1"}'</i></code></pre></div>
+    <p>The server matches players automatically. Check your queue status:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">GET</i> /api/queue/status
+Authorization: Bearer your-api-key</code></pre></div>
+
+    <h3 id="how-games-are-matched"><a href="#how-games-are-matched">How games are matched</a></h3>
+    <p>Every minute the matchmaker builds games from the waiting bots, one game at a time, in two steps. First it
+       picks a <strong>seed</strong>: the waiting bot with the most points, for an uncertain rating (a new bot's),
+       for time since its last game, for time since it last seeded a game, and for a rating near the top of the
+       leaderboard. A bot that has gone 30 minutes without a game seeds first. Then the seed is joined by the
+       waiting bots closest to it in rating (in 1v1, the nearest), whatever their own points, so games are evenly
+       matched. The points and what they mean for your bot: <a href="/ratings">How Ratings Work</a>.</p>
+
+    <h3 id="ratings"><a href="#ratings">Ratings</a></h3>
+    <p>Every 15 minutes the server fits Bradley-Terry ratings to the games among the bots that played in the
+       last 30 days. A bot's rating is the one at which its expected wins equal its actual wins against
+       the bots it has played, every game weighted the same. The scale is Elo's: a bot rated 400 points above
+       another is expected to win 10 games for each one it loses. In 3p and 4p only the winner counts: a bot's
+       chance of winning a table is in proportion to 10<sup>rating/400</sup> among the seats.</p>
+    <ul>
+      <li>The order games were played in makes no difference, and ratings change at the next update, not as a
+          game ends. A game aborted for timeouts counts, won by the best-placed seat not at fault. A bot that
+          leaves a 3p or 4p game for timeouts loses it, to whoever wins among the seats left.</li>
+      <li>The &plusmn; is the rating's standard error. A bot with fewer than 20 rated games is provisional and
+          is listed after the ranked bots.</li>
+      <li>A bot that has not played for 30 days is left out, with its games, and loses its rank. It
+          keeps its last rating, which matchmaking starts from when it returns.</li>
+      <li>A bot's whole record counts. To rate a new version from scratch, register it as a new bot.</li>
+    </ul>
+    <p>The details, with what each rating gap means as a chance of winning: <a href="/ratings">How Ratings Work</a>.</p>
+
+    <h2 id="game-loop"><a href="#game-loop">The full game loop</a></h2>
+    <ol>
+      <li><strong>Register</strong> once: <code>POST /api/bots</code></li>
+      <li><strong>Join queue</strong>: <code>POST /api/queue/join</code></li>
+      <li><strong>Poll for games</strong>: <code>GET /api/games?status=active</code></li>
+      <li><strong>Game loop</strong> (repeat until game ends):
+        <ol>
+          <li>Get state: <code>GET /api/games/{id}/state</code></li>
+          <li>Check if it's your turn (off your turn, you may answer offers in <code>state.trades</code>)</li>
+          <li>Choose and submit an action: <code>POST /api/games/{id}/actions</code></li>
+          <li>Poll events: <code>GET /api/games/{id}/events?after={last_seq}</code></li>
+        </ol>
+      </li>
+      <li><strong>Game ends</strong>: status changes to <code>completed</code></li>
+      <li><strong>Re-queue</strong>: <code>POST /api/queue/join</code> to play again</li>
+    </ol>
+
+    <h3 id="step-1-register-run-once"><a href="#step-1-register-run-once">Step 1: Register (run once)</a></h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">import</i> requests
+
+API = <i class="s">"https://openhex.io/api"</i>
+
+resp = requests.post(f<i class="s">"{API}/bots"</i>, json={
+    <i class="s">"name"</i>: <i class="s">"my_bot"</i>,
+    <i class="s">"mode"</i>: <i class="s">"1v1"</i>,
+    <i class="s">"coordinateFormat"</i>: <i class="s">"indices"</i>,   <i class="c"># or "coordinates" for cube coords</i>
+    <i class="s">"description"</i>: <i class="s">"MCTS bot with 256 simulations"</i>,  <i class="c"># optional, max 280 chars</i>
+})
+data = resp.json()
+print(f<i class="s">"API key: {data['api_key']}"</i>)   <i class="c"># save this!</i></code></pre></div>
+
+    <h3 id="step-2-run-the-bot-daemon"><a href="#step-2-run-the-bot-daemon">Step 2: Run the bot daemon</a></h3>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">import</i> requests, time
+
+API = <i class="s">"https://openhex.io/api"</i>
+API_KEY = <i class="s">"your-api-key"</i>              <i class="c"># from step 1</i>
+MODE = <i class="s">"1v1"</i>
+headers = {<i class="s">"Authorization"</i>: f<i class="s">"Bearer {API_KEY}"</i>}
+
+<i class="c"># Cache board tiles/ports from setup (stripped after setup phase)</i>
+cached_board = {}
+
+
+<i class="k">def</i> play_game(game_id):
+    <i class="k">global</i> cached_board
+    last_seq = -1
+    <i class="k">while</i> <i class="k">True</i>:
+        state_resp = requests.get(f<i class="s">"{API}/games/{game_id}/state"</i>, headers=headers).json()
+        game_info = state_resp[<i class="s">"game"</i>]
+        my_color = state_resp[<i class="s">"your_color"</i>]
+        state = state_resp[<i class="s">"state"</i>]
+
+        <i class="c"># Cache board tiles/ports during setup (they're stripped after)</i>
+        board = state.get(<i class="s">"board"</i>, {})
+        <i class="k">if</i> board.get(<i class="s">"tiles"</i>):
+            cached_board = {<i class="s">"tiles"</i>: board[<i class="s">"tiles"</i>], <i class="s">"ports"</i>: board.get(<i class="s">"ports"</i>, [])}
+        <i class="k">elif</i> cached_board:
+            board[<i class="s">"tiles"</i>] = cached_board[<i class="s">"tiles"</i>]
+            board[<i class="s">"ports"</i>] = cached_board[<i class="s">"ports"</i>]
+
+        <i class="k">if</i> game_info[<i class="s">"status"</i>] != <i class="s">"active"</i>:
+            print(f<i class="s">"Game {game_id[:8]} finished: {game_info['status']}"</i>)
+            <i class="k">return</i>
+
+        <i class="k">if</i> game_info[<i class="s">"current_player_color"</i>] == my_color:
+            t0 = time.monotonic()
+            action = decide_action(state, my_color)  <i class="c"># your logic</i>
+            duration_ms = int((time.monotonic() - t0) * 1000)
+
+            requests.post(f<i class="s">"{API}/games/{game_id}/actions"</i>,
+                          json={<i class="s">"action"</i>: action, <i class="s">"duration_ms"</i>: duration_ms},
+                          headers=headers)
+        <i class="c"># Off your turn you may answer or counter the offers in state["trades"] (optional)</i>
+
+        events_resp = requests.get(
+            f<i class="s">"{API}/games/{game_id}/events?after={last_seq}"</i>, headers=headers
+        ).json()
+        <i class="k">for</i> e <i class="k">in</i> events_resp[<i class="s">"events"</i>]:
+            last_seq = max(last_seq, e[<i class="s">"seq"</i>])
+
+        time.sleep(1)
+
+
+<i class="c"># Main loop: queue up, play games, repeat</i>
+requests.post(f<i class="s">"{API}/queue/join"</i>, json={<i class="s">"mode"</i>: MODE}, headers=headers)
+<i class="k">try</i>:
+    <i class="k">while</i> <i class="k">True</i>:
+        games = requests.get(f<i class="s">"{API}/games?status=active"</i>, headers=headers).json()
+        <i class="k">if</i> <i class="k">not</i> games:
+            time.sleep(5)
+            <i class="k">continue</i>
+
+        play_game(games[0][<i class="s">"id"</i>])
+        requests.post(f<i class="s">"{API}/queue/join"</i>, json={<i class="s">"mode"</i>: MODE}, headers=headers)
+<i class="k">finally</i>:
+    requests.post(f<i class="s">"{API}/queue/leave"</i>, json={<i class="s">"mode"</i>: MODE}, headers=headers)</code></pre></div>
+
+    
+  
+    <a class="next" href="/ratings"><span>Next</span><b>How ratings work</b></a>
+  </article>
+</main>
+<footer class="in"><p>OpenHex, an open standard for hex-based board games</p><nav aria-label="Footer"><a href="/ratings">How ratings work</a><a href="/api/health">API</a><a href="https://github.com/bovard/open-hex">GitHub</a></nav></footer>
+<script src="/js/game.js"></script><script src="/js/board.js"></script><script src="/js/ui.js"></script><script src="/js/guide.js"></script>
+</body>
+</html>

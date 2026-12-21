@@ -84,11 +84,11 @@ const tally = (rolls) => { const by = Array(13).fill(0); for (const r of rolls) 
 const diff = (n) => { const v = Math.round(n); return v === 0 ? "as expected" : `${Math.abs(v)} ${v > 0 ? "more" : "fewer"} than expected`; };
 
 function topOf(info, a) {
-  const win = a.s.winner, end = a.series.at(-1), ranked = [...info.order].sort((x, y) => end[info.order.indexOf(y)] - end[info.order.indexOf(x)]);
+  const win = a.s.winner, end = a.series.at(-1), ranked = [...info.order].sort((x, y) => end[info.order.indexOf(y)] - end[info.order.indexOf(x)]), given = info.order.find((c) => info.winner && info.names[c].botId === info.winner);
   const list = (cs) => cs.map((c) => `<a href="${botUrl(info.names[c].botId)}">${esc(info.names[c].name)}</a>`).join(", ");
   setPage({ title: win ? `${info.names[win].name} wins` : info.order.map((c) => info.names[c].name).join(" v "), index: false });
   $("head").innerHTML = `<p class="lab">${NAME[info.mode] || esc(info.mode)}${info.live && !win ? ", live now" : info.completedAt ? `, ${when(info.completedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}` : ""}</p>
-    <h1>${win ? `${esc(info.names[win].name)} wins` : info.aborted ? "Match abandoned" : "Match in progress"}</h1><p class="sub">${win ? `Beat ${list(ranked.filter((c) => c !== win))} in ${plural(a.s.turn, "turn")}.` : `${list(info.order)}${info.aborted ? `. Stopped ${a.s.turn ? `after ${plural(a.s.turn, "turn")}` : "before the first turn"} without a winner.` : ""}`}</p>${info.live ? "" : `<a class="more" href="/api/games/${encodeURIComponent(info.id)}/replay" download="${esc(info.id)}.json">Download replay JSON</a>`}`;
+    <h1>${win ? `${esc(info.names[win].name)} wins` : info.aborted ? "Match abandoned" : "Match in progress"}</h1><p class="sub">${win ? `Beat ${list(ranked.filter((c) => c !== win))} in ${plural(a.s.turn, "turn")}.` : `${list(info.order)}${info.aborted ? `. Stopped ${a.s.turn ? `on turn ${a.s.turn}` : "before the first turn"}${given ? `, and the win was awarded to ${list([given])}` : ""}.` : ""}`}</p>${info.live ? "" : `<a class="more" href="/api/games/${encodeURIComponent(info.id)}/replay" download="${esc(info.id)}.json">Download replay JSON</a>`}`;
 }
 
 function facts(info, a) {
@@ -176,10 +176,11 @@ function everyMove(info, events, a) {
   const name = (c) => whois(info, c);
   let html = "", turn = -1;
   events.forEach((e, i) => {
-    const f = SAY[e.type];
-    if (!f || !e.player) return;
-    if (e.type === "diceRolled" && a.turns[i] !== turn) { turn = a.turns[i]; html += `<li class="t">Turn ${turn}</li>`; }
-    html += `<li><button data-go="${i}">${name(e.player)} ${f(e, name)}</button></li>`;
+    const says = tell(e, name);
+    if (!says) return;
+    // A knight can come before the roll, so a turn starts at its first move
+    if (a.turns[i] !== turn) { turn = a.turns[i]; html += `<li class="t">${turnName(turn)}</li>`; }
+    html += `<li><button data-go="${i}">${says}</button></li>`;
   });
   return html;
 }
@@ -196,7 +197,7 @@ const about = () => ({ ...match.info, names: match.names, think: draw.think });
 function draw() {
   const info = about(), events = match.events, el = $("study");
   if (!events.length) return;
-  const a = study = analyse(info, events), open = el.querySelector("#dice-s details")?.open, down = el.querySelector(".moves")?.scrollTop || 0, more = el.querySelector("#trading details")?.open;
+  const a = study = Object.assign(analyse(info, events), { id: info.id }), open = el.querySelector("#dice-s details")?.open, down = el.querySelector(".moves")?.scrollTop || 0, more = el.querySelector("#trading details")?.open;
   seen = events.length;
   topOf(info, a);
   el.innerHTML = `${facts(info, a)}${points(info, a)}${trading(info, events, a)}<div class="duo"><section class="st" id="dice-s">${dice(info, a)}</section><section class="st" id="luck">${fortune(info, a)}</section></div>
@@ -209,7 +210,7 @@ function draw() {
   plot.onpointermove = (e) => {
     const i = at(e), k = i / Math.max(1, n);
     plot.style.setProperty("--p", `${k * 100}%`); plot.style.setProperty("--k", `${-k * 100}%`);
-    peek.innerHTML = `<b>Turn ${a.turns[i]}</b>${info.order.map((c, x) => [c, a.series[i][x]]).sort((x, y) => y[1] - x[1]).map(([c, v]) => `<p>${whois(info, c)}<b>${v}</b></p>`).join("")}`;
+    peek.innerHTML = `<b>${turnName(a.turns[i])}</b>${info.order.map((c, x) => [c, a.series[i][x]]).sort((x, y) => y[1] - x[1]).map(([c, v]) => `<p>${whois(info, c)}<b>${v}</b></p>`).join("")}`;
     plot.classList.add("on");
   };
   plot.onpointerleave = () => plot.classList.remove("on");
@@ -239,15 +240,24 @@ hint("[data-tile]", ({ dataset: { tile } }) => {
   return `<b class="cap1">${t.res} on ${t.t.number}</b><p>Paid ${plural(t.paid, "card")}${t.blocked ? `, ${t.blocked} blocked by the robber` : ""}</p>${Object.entries(t.by).map(([c, n]) => `<p>${whois({ names: match.names }, c)} ${n}</p>`).join("")}`;
 });
 document.addEventListener("match", ({ detail: i }) => {
+  const shown = () => match.info === i; // answers for a match that has been replaced are dropped
+  draw.think = draw.refused = null; seen = 0;
+  if (study?.id !== i.id) { study = null; whose = "all"; $("study").replaceChildren(); }
   db.collection("games").doc(i.id).collection("actionLog").where("success", "==", false).get().then((snap) => {
+    if (!shown()) return;
     draw.refused = snap.docs.map((d) => d.data()).sort((x, y) => when(x.createdAt) - when(y.createdAt));
     if (study) draw();
   }).catch(() => {});
-  if (!i.live) replayOf(i.id).then((r) => { draw.think = r.durationStats; draw(); }).catch(broke($("study")));
+  if (!i.live) replayOf(i.id).then((r) => { if (shown()) { draw.think = r.durationStats; draw(); } }).catch(() => { if (shown()) broke($("study"))(); });
 });
-document.addEventListener("nomatch", () => {
-  setPage({ title: "Match not found", index: false });
-  $("head").innerHTML = '<h1>No such match</h1><p class="sub">This link doesn\'t point to a match. <a href="/games"><u>See recent matches</u></a></p>';
+document.addEventListener("nomatch", ({ detail: e }) => {
+  const retried = !!$("retry"), all = '<a href="/games"><u>See recent matches</u></a>';
   $("watch").hidden = true;
+  setPage({ title: e.missing ? "Match not found" : "Match not loaded", index: false });
+  if (e.missing) { $("head").innerHTML = `<h1>No such match</h1><p class="sub">This link doesn't point to a match. ${all}</p>`; return; }
+  $("head").innerHTML = `<h1>Couldn't load this match</h1><p class="sub">The server didn't send it, or the connection dropped. The match itself may be fine. ${all}</p><button class="more" id="retry">Try again</button>`;
+  const b = $("retry");
+  b.onclick = () => { b.disabled = true; b.textContent = "Trying again…"; $("watch").hidden = false; start(); };
+  if (retried) b.focus();
 });
 setInterval(() => { if (match.info?.live && match.events.length !== seen) draw(); }, 4000);

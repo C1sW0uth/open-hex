@@ -18,19 +18,21 @@ async function rivalsOf(b) {
   }
   return Object.values(m).filter((r) => r.games > 0);
 }
-const GAME = ["players", "winnerBotId", "winnerName", "completedAt", "turnNumber", "mode"];
-const gamesOf = (bot, n) => query("games", { where: [["playerBotIds", "ARRAY_CONTAINS", bot], ["status", "EQUAL", "completed"]], order: "createdAt", limit: n, select: GAME });
+const GAME = ["players", "status", "winnerBotId", "winnerName", "completedAt", "turnNumber", "mode"];
+const gamesOf = (bot, n) => query("games", { where: [["playerBotIds", "ARRAY_CONTAINS", bot], ["status", "IN", ["completed", "aborted"]]], order: "createdAt", limit: n, select: GAME });
+// Abandoned games count in a bot's record like any other, so they are listed and drawn too
+const cut = (g) => g.status === "aborted";
 
 function head(b) {
   return `<section class="top-b"><div><p class="lab">${NAME[b.mode]}${b.rank ? `, rank ${b.rank}` : b.games ? ", not ranked right now" : ""}</p><h1>${esc(b.name)}</h1>${b.about ? `<p class="about">${esc(b.about)}</p>` : ""}</div>
     ${b.games ? `<div class="big-n"><b>${num(b.rating)}</b><span>Rating${b.se ? ` ± ${Math.round(b.se)}` : ""}</span></div>` : ""}</section>`;
 }
 function facts(b, gs) {
-  const fair = 100 / SEATS[b.mode], k = b.wr / fair, won = gs.filter((g) => g.winnerBotId === b.id), run = gs.slice(0, 12).reverse();
+  const fair = 100 / SEATS[b.mode], k = b.wr / fair, all = gs.filter((g) => g.winnerBotId === b.id), won = all.filter((g) => !cut(g)), run = gs.slice(0, 12).reverse();
   return `<dl class="facts"><div><dt>Win rate</dt><dd>${b.wr}%<small>${k >= 1.05 ? `${k.toFixed(1)}× an even share` : k <= .95 ? `below the even ${Math.round(fair)}%` : "about an even share"}</small></dd></div>
     <div><dt>Matches</dt><dd>${num(b.games)}<small>since ${when(b.joined).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</small></dd></div>
-    <div><dt>Avg. turns to win</dt><dd>${won.length ? Math.round(avg(won.map((g) => g.turnNumber))) : "–"}<small>${won.length ? `Last ${plural(won.length, "win")}` : "no wins yet"}</small></dd></div>
-    <div><dt>Last ${run.length} matches</dt><dd><span class="run" role="img" aria-label="${run.filter((g) => g.winnerBotId === b.id).length} won of the last ${run.length}">${run.map((g, i) => `<i class="${g.winnerBotId === b.id ? "w" : ""}" style="--i:${i}"></i>`).join("")}</span><small>Newest at right</small></dd></div>
+    <div><dt>Avg. turns to win</dt><dd>${won.length ? Math.round(avg(won.map((g) => g.turnNumber))) : "–"}<small>${won.length ? `Last ${plural(won.length, "win")}${won.length < all.length ? " played out" : ""}` : all.length ? "no win played out yet" : "no wins yet"}</small></dd></div>
+    <div><dt>Last ${run.length} matches</dt><dd><span class="run" role="img" aria-label="${run.filter((g) => g.winnerBotId === b.id).length} won of the last ${run.length}${run.some(cut) ? `, ${run.filter(cut).length} abandoned` : ""}">${run.map((g, i) => `<i class="${g.winnerBotId === b.id ? "w" : ""}" style="--i:${i}${cut(g) ? ";opacity:.45" : ""}"></i>`).join("")}</span><small>Newest at right${run.some(cut) ? ", faded if abandoned" : ""}</small></dd></div>
     <div><dt>Last played</dt><dd>${b.last ? ago(b.last).replace(/^./, (c) => c.toUpperCase()) : "–"}</dd></div></dl>`;
 }
 
@@ -49,7 +51,7 @@ function form(b, gs) {
   const shown = old.slice(-120);
   return `<section class="pan box"><h2>Win rate over time</h2><p class="dimt">${n < 20 ? "Every match so far. A trend line appears here after 20." : `Rolling ${size}-match average across the last ${num(n)} games.`}</p>
     <div class="formc"><div class="area" ${n < 20 ? "hidden" : ""}>${ticks.join("")}<div class="even" style="bottom:${fair / top * 100}%"><span>Even share, ${fair}%</span></div><svg class="draw" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Win rate moving from ${at[0]}% to ${at[at.length - 1]}%"><path class="line" d="M${at.map((v, i) => `${x(i).toFixed(2)} ${y(v).toFixed(2)}`).join("L")}"/></svg><div class="cross"><span></span></div></div>
-    <div class="ticks">${shown.map((g) => `<a class="${g.winnerBotId === b.id ? "w" : ""}" href="${gameUrl(g.id)}" data-watch="${esc(g.id)}" tabindex="-1" aria-hidden="true"></a>`).join("")}</div><div class="ends"><span>Last ${shown.length} games · Tall bars mark wins</span><span>Newest</span></div></div></section>`;
+    <div class="ticks">${shown.map((g) => `<a class="${g.winnerBotId === b.id ? "w" : ""}" href="${gameUrl(g.id)}" data-watch="${esc(g.id)}" tabindex="-1" aria-hidden="true"${cut(g) ? ' style="opacity:.45"' : ""}></a>`).join("")}</div><div class="ends"><span>Last ${shown.length} games · Tall bars mark wins${shown.some(cut) ? ", faded ones were abandoned" : ""}</span><span style="flex:none">Newest</span></div></div></section>`;
 }
 
 /* Rivals */
@@ -82,18 +84,19 @@ function versus(b, all, gs, other) {
   el.innerHTML = `<div class="vsh"><div><span class="n" style="--c:var(--a)">${esc(b.name)}</span></div><em>v</em><div class="r"><a class="n" style="--c:var(--b)" href="${botUrl(o.id)}">${esc(o.name)}</a></div></div>
     <p class="verdict">${lead} <span>${guess}</span></p>
     <div class="duel">${same && b.games && o.games ? row("Rating", b.rating, o.rating) : ""}${row("Win rate", b.wr, o.wr, (v) => `${v}%`, 100)}${row("Matches", b.games, o.games)}${r ? row(b.mode === "1v1" ? "Duel wins" : "Shared wins", r.wins, r.losses) : ""}</div>
-    ${met.length ? `<table><thead><tr class="lab"><th>Latest meetings</th><th class="hide">Length</th><th>Finished</th><th></th></tr></thead><tbody>${met.map((g) => `<tr><td>${esc(g.winnerName)} won</td><td class="hide">${num(g.turnNumber)} turns</td><td class="dimt">${ago(g.completedAt)}</td><td><a class="watch" href="${gameUrl(g.id)}" data-watch="${esc(g.id)}">Replay ${chev}</a></td></tr>`).join("")}</tbody></table>` : ""}`;
+    ${met.length ? `<table><thead><tr class="lab"><th>Latest meetings</th><th class="hide">Length</th><th>Finished</th><th></th></tr></thead><tbody>${met.map((g) => `<tr><td>${cut(g) ? abandoned(g.winnerName) : `${esc(g.winnerName)} won`}</td><td class="hide">${num(g.turnNumber)} turns</td><td class="dimt">${ago(g.completedAt)}</td><td><a class="watch" href="${gameUrl(g.id)}" data-watch="${esc(g.id)}">Replay ${chev}</a></td></tr>`).join("")}</tbody></table>` : ""}`;
 }
 
-/* Playing style, counted from its latest replays */
+/* Playing style, counted from its latest replays. An abandoned game shows how far it got, not how a bot plays */
 async function habits(b, gs) {
-  const rs = (await Promise.all(gs.slice(0, 10).map((g) => replayOf(g.id).catch(() => null)))).filter(Boolean), me = [], them = [];
+  const rs = (await Promise.all(gs.filter((g) => !cut(g)).slice(0, 10).map((g) => replayOf(g.id).catch(() => null)))).filter(Boolean), me = [], them = [];
   for (const r of rs) {
     const c = Object.fromEntries(r.turnOrder.map((x) => [x, { road: 0, town: 0, city: 0, dev: 0, knight: 0, trade: 0, bank: 0, first: null }]));
     let turn = 0;
     for (const e of r.events) {
       const p = c[e.player];
-      if (e.type === "turnEnded") turn = e.turnNumber || turn + 1;
+      if (e.type === "diceRolled") turn ||= 1;
+      if (e.type === "turnEnded") turn = (e.turnNumber || turn) + 1;
       if (!p) continue;
       if (/roadBuilt|setupRoadPlaced|freeRoadPlaced/.test(e.type)) p.road++;
       if (/settlementBuilt|setupSettlementPlaced/.test(e.type)) p.town++;
@@ -112,11 +115,11 @@ async function habits(b, gs) {
     const at = 50 + Math.max(-1, Math.min(1, y ? x / y - 1 : 1)) * 48;
     return `<div><p>${l}</p><div class="dotl"><u style="left:${Math.min(50, at)}%;width:${Math.abs(at - 50)}%"></u><i style="--x:${at}%"></i></div><p><b>${x.toFixed(1)}</b> against ${y.toFixed(1)}</p></div>`;
   }).join("");
-  return `<h2>Playing style</h2><p class="dimt">Last ${me.length} games. The centre line marks the opponent average.</p><div class="style"><div class="axis"><p></p><p><span>Less than opponents</span><span>More than opponents</span></p><p></p></div>${rows}</div>`;
+  return `<h2>Playing style</h2><p class="dimt">Last ${me.length} finished games. The centre line marks the opponent average.</p><div class="style"><div class="axis"><p></p><p><span>Less than opponents</span><span>More than opponents</span></p><p></p></div>${rows}</div>`;
 }
 
 function matches(b, gs) {
-  return `<section class="sec"><h2>Matches</h2><table><thead><tr class="lab"><th>Result</th><th>Opponents</th><th class="hide">Length</th><th class="hide">Finished</th><th></th></tr></thead><tbody>${gs.slice(0, 15).map((g) => { const w = g.winnerBotId === b.id; return `<tr><td><span class="wl ${w ? "w" : ""}">${w ? "Won" : "Lost"}</span></td><td>${g.players.filter((p) => p.botId !== b.id).map((p) => `<a href="${botUrl(p.botId)}">${esc(p.name)}</a>`).join(", ")}</td><td class="hide">${num(g.turnNumber)} turns</td><td class="hide dimt">${ago(g.completedAt)}</td><td><a class="watch" href="${gameUrl(g.id)}" data-watch="${esc(g.id)}">Replay ${chev}</a></td></tr>`; }).join("")}</tbody></table></section>`;
+  return `<section class="sec"><h2>Matches</h2><table><thead><tr class="lab"><th>Result</th><th>Opponents</th><th class="hide">Length</th><th class="hide">Finished</th><th></th></tr></thead><tbody>${gs.slice(0, 15).map((g) => { const w = g.winnerBotId === b.id; return `<tr><td><span class="wl ${w ? "w" : ""}">${w ? "Won" : "Lost"}</span></td><td>${g.players.filter((p) => p.botId !== b.id).map((p) => `<a href="${botUrl(p.botId)}">${esc(p.name)}</a>`).join(", ")}${cut(g) ? `<div class="dimt">${abandoned(g.winnerName)}</div>` : ""}</td><td class="hide">${num(g.turnNumber)} turns</td><td class="hide dimt">${ago(g.completedAt)}</td><td><a class="watch" href="${gameUrl(g.id)}" data-watch="${esc(g.id)}">Replay ${chev}</a></td></tr>`; }).join("")}</tbody></table></section>`;
 }
 
 (async () => {

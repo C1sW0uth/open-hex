@@ -57,6 +57,8 @@ const seats = (m) => `<span class="seats" aria-hidden="true">${"<i></i>".repeat(
 const chev = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.500l6.500 6.500L9 18.500" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const swap = (fn) => { if (document.startViewTransition && !REDUCED) document.startViewTransition(fn); else fn(); };
 const broke = (el) => () => { el.innerHTML = '<p class="none">Couldn\'t load this. Reload to try again.</p>'; };
+// The server ends a game whose bot stopped answering, and the best placed of the others gets the win
+const abandoned = (winner) => `Abandoned${winner ? `, win awarded to ${esc(winner)}` : ""}`;
 const beaten = (g) => g.players.filter((p) => p.botId !== g.winnerBotId).map((p) => esc(p.name)).join(", ");
 
 /* Reads that take only the fields asked for: a game's board alone is 3 KB */
@@ -65,7 +67,7 @@ const plain = (v) => ("mapValue" in v ? fieldsOf(v.mapValue) : "arrayValue" in v
   : "integerValue" in v ? Number(v.integerValue) : "nullValue" in v ? null : Object.values(v)[0]);
 const fieldsOf = (d) => Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, plain(v)]));
 async function query(from, { where = [], order, limit, select } = {}) {
-  const val = (v) => ({ [typeof v === "number" ? "integerValue" : "stringValue"]: v });
+  const val = (v) => (Array.isArray(v) ? { arrayValue: { values: v.map(val) } } : { [typeof v === "number" ? "integerValue" : "stringValue"]: v });
   const fs = where.map(([f, op, v]) => ({ fieldFilter: { field: { fieldPath: f }, op, value: val(v) } }));
   const r = await fetch(`${DOCS}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery: {
     from: [{ collectionId: from }], limit, select: select && { fields: select.map((f) => ({ fieldPath: `\`${f}\`` })) },
@@ -80,7 +82,7 @@ const Bots = {
   all: once(async () => {
     const per = ["elo", "eloSe", "rank", "games", "wins"], list = await query("bots", { select: ["name", "mode", "description", "lastGameAt", "createdAt", ...MODES.flatMap((m) => per.map((k) => k + m))] });
     return new Map(list.map((b) => {
-      const m = b.mode || "4p", games = b[`games${m}`] || 0, wins = b[`wins${m}`] || 0;
+      const m = b.mode || "1v1", games = b[`games${m}`] || 0, wins = b[`wins${m}`] || 0;
       return [b.id, { id: b.id, name: b.name, mode: m, about: b.description || "", rating: Math.round(b[`elo${m}`] || 1500), se: b[`eloSe${m}`], rank: b[`rank${m}`] || null, games, wins, wr: games ? Math.round(wins / games * 100) : 0, last: b.lastGameAt, joined: b.createdAt }];
     }));
   }),
@@ -90,31 +92,56 @@ const Bots = {
     return { mode, quiet: !ranked.length, bots: (ranked.length ? ranked : bots.sort((a, b) => b.rating - a.rating)).slice(0, n) };
   },
 };
-// The state a finished game ended in, for previews and playing style
-const replays = new Map();
-function replayOf(id) {
-  if (!replays.has(id)) replays.set(id, fetch(`/api/games/${encodeURIComponent(id)}/replay`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch((e) => { replays.delete(id); throw e; }));
-  return replays.get(id);
+/* A finished game's replay. Rejects with .missing when there is no such game, .live when it is still being played */
+const RECORD = ["players", "status", "winnerBotId", "completedAt", "durationStats"];
+async function loadReplay(id, signal) {
+  const at = encodeURIComponent(id), r = await fetch(`/api/games/${at}/replay`, { signal }).catch(() => null), d = r?.ok ? await r.json().catch(() => null) : null;
+  if (d?.players && d.status && d.completedAt) return d;
+  // Without a stored replay the API can answer with the moves alone, or not at all: the game's own document has the rest
+  const g = await fetch(`${DOCS}/games/${at}?${RECORD.map((f) => `mask.fieldPaths=${f}`).join("&")}`, { signal }), doc = g.ok ? fieldsOf(await g.json()) : {};
+  if (g.status === 404) throw Object.assign(new Error("No such game"), { missing: true });
+  if (doc.status && !["completed", "aborted"].includes(doc.status)) throw Object.assign(new Error("Still being played"), { live: true });
+  if (!d || !g.ok) throw new Error(`replay ${r?.status}, game ${g.status}`);
+  for (const f of RECORD) d[f] ??= doc[f];
+  return d;
 }
+// Each is downloaded once. signal: this caller may stop waiting; the download stops when nobody is left waiting for it
+const replays = new Map();
+function replayOf(id, signal) {
+  let r = replays.get(id);
+  if (!r) {
+    const stop = new AbortController(), forget = () => { if (replays.get(id) === r) replays.delete(id); };
+    r = { waiting: 0, got: loadReplay(id, stop.signal), leave: () => { if (!--r.waiting && !r.done) { forget(); stop.abort(); } } };
+    replays.set(id, r);
+    r.got.then(() => { r.done = true; }, forget);
+  }
+  r.waiting++;
+  signal?.addEventListener("abort", r.leave, { once: true });
+  return r.got;
+}
+// The state a finished game ended in, for previews
 function finalOf(r) { const s = newState(r.turnOrder, r.board); for (const e of r.events) applyEvent(s, e); return s; }
 
-/* One floating card for every hover. Register: hint(selector, (element) => html or promise, delay) */
+/* One floating card for every hover. Register: hint(selector, (element, put, signal) => html or promise, delay, always).
+   A card follows an open one at once, unless it always waits. signal: aborted when the pointer has moved on */
 const hints = [];
-const hint = (sel, fn, wait = 60) => hints.push({ sel, fn, wait });
+const hint = (sel, fn, wait = 60, always = false) => hints.push({ sel, fn, wait, always });
 (() => {
   const el = document.createElement("div");
   el.id = "tip"; el.setAttribute("role", "status");
   document.body.append(el);
-  let on = null, timer = null, run = 0;
+  let on = null, timer = null, run = 0, going = null;
   const place = (x, y) => {
     const { offsetWidth: w, offsetHeight: h } = el, gap = 16;
     const left = x + gap + w > innerWidth - 8 ? x - gap - w : x + gap, top = Math.min(y + gap, innerHeight - h - 8);
     el.style.transform = `translate(${Math.max(8, left)}px,${Math.max(8, top)}px)`;
   };
-  const hide = () => { clearTimeout(timer); run++; on = null; el.classList.remove("on"); };
+  const drop = () => { clearTimeout(timer); going?.abort(); going = null; };
+  const hide = () => { drop(); run++; on = null; el.classList.remove("on"); };
   const open = (t, h, x, y) => {
-    on = t; clearTimeout(timer);
-    const mine = ++run, was = el.classList.contains("on");
+    on = t; drop();
+    if (h.always) el.classList.remove("on"); // not the last match's score beside this one
+    const mine = ++run, was = el.classList.contains("on"), { signal } = going = new AbortController();
     timer = setTimeout(async () => {
       const put = (html) => {
         if (mine !== run) return;
@@ -123,7 +150,7 @@ const hint = (sel, fn, wait = 60) => hints.push({ sel, fn, wait });
         if (!was) { el.style.transition = "none"; place(el.x ?? x, el.y ?? y); void el.offsetWidth; el.style.transition = ""; }
         place(el.x ?? x, el.y ?? y); el.classList.add("on");
       };
-      const got = h.fn(t, put);
+      const got = h.fn(t, put, signal);
       if (got?.then) got.then(put, () => put("")); else put(got);
     }, was ? 0 : h.wait);
   };
@@ -155,11 +182,11 @@ hint("[data-bot],a[href^='/bots/']", async (a) => {
     <dl><div><dt>Rating</dt><dd>${b.games ? num(b.rating) : "–"}</dd></div><div><dt>Won</dt><dd>${b.games ? `${b.wr}%` : "–"}</dd></div><div><dt>Games</dt><dd>${num(b.games)}</dd></div></dl>${b.about ? `<p>${esc(b.about.length > 130 ? `${b.about.slice(0, 128)}…` : b.about)}</p>` : ""}</div>`;
 }, 160);
 // A finished match: the board it ended on, and the final score
-hint("[data-watch]", async (el) => {
-  const r = await replayOf(el.dataset.watch), s = finalOf(r), name = Object.fromEntries(r.players.map((p) => [p.color, p.name]));
+hint("[data-watch]", async (el, put, signal) => {
+  const r = await replayOf(el.dataset.watch, signal), s = finalOf(r), name = Object.fromEntries(r.players.map((p) => [p.color, p.name]));
   return `<div class="t-match">${Board.picture(r.board, s)}<ul>${[...s.order].map((c) => ({ c, v: s.players[c].vp + s.players[c].hiddenVp })).sort((a, b) => b.v - a.v || (b.c === s.winner) - (a.c === s.winner))
-    .map(({ c, v }) => `<li><span class="who" style="--c:${pcol(c)}">${esc(name[c])}</span><b>${v}</b></li>`).join("")}</ul></div>`;
-}, 220);
+    .map(({ c, v }) => `<li><span class="who" style="--c:${pcol(c)}">${esc(name[c])}</span><b>${v}</b></li>`).join("")}</ul>${r.status === "aborted" ? `<p>${abandoned(r.players.find((p) => p.botId === r.winnerBotId)?.name)}</p>` : ""}</div>`;
+}, 220, true); // each card is a whole replay to download
 
 /* A highlight that glides to whatever is under the pointer, and home again */
 function glide(box, item, home) {

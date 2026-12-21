@@ -90,15 +90,15 @@ h1,h2,h3{font-family:var(--display);line-height:1.05;text-wrap:balance}
 
 #controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .sp{flex:1}
-#controls button,#livelist button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;height:44px;padding:0 12px;border-radius:var(--r);background:var(--btn);color:var(--btn-ink);transition:background .15s,transform .12s}
-#controls button:hover,#livelist button:hover{background:var(--btn-hover)}
+#controls button,#livelist a{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;height:44px;padding:0 12px;border-radius:var(--r);background:var(--btn);color:var(--btn-ink);transition:background .15s,transform .12s}
+#controls button:hover,#livelist a:hover{background:var(--btn-hover)}
 #controls button:active{transform:scale(.93)}
 #controls .ui{transition:transform .2s cubic-bezier(.3,1.5,.4,1)}
 #controls [data-a=prev]:hover .ui{transform:translateX(-3px)}#controls [data-a=next]:hover .ui{transform:translateX(3px)}#controls .main:hover .ui{transform:scale(1.18)}#controls [data-a=share]:hover .ui{transform:rotate(-18deg)}
 #controls .main,#controls .main:hover{background:var(--go);color:var(--go-ink);min-width:56px}
 #controls [data-a=live]{background:#b23a30;color:#fff}
 #livelist{display:flex;flex-wrap:wrap;gap:8px}
-#livelist button{font-size:14px;min-height:44px;height:auto;padding-block:8px;text-align:start}
+#livelist a{font-size:14px;min-height:44px;height:auto;padding-block:8px;text-align:start}
 #livelist i,.pill.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;animation:glow 2s infinite}
 @keyframes glow{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}80%,to{box-shadow:0 0 0 9px transparent}}
 #state{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;min-height:32px}

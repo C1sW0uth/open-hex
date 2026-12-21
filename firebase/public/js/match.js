@@ -37,6 +37,10 @@ const SAY = {
   playerLeft: () => "left the game",
   gameWon: () => "<b>won the game</b>",
 };
+// An award can go to nobody: a road was cut, or its holder left, and the rest are tied
+const NOBODY = { longestRoadAwarded: "No one holds <b>longest road</b>", largestArmyAwarded: "No one holds <b>largest army</b>" };
+const tell = (e, name) => (!SAY[e.type] ? "" : e.player ? `${name(e.player)} ${SAY[e.type](e, name)}` : NOBODY[e.type] || "");
+const turnName = (n) => (n ? `Turn ${Number(n)}` : "Setup"); // turns count from 1, at the first roll
 const BIG = /Awarded|cityBuilt|settlementBuilt|monopoly|gameWon/;
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const FACE = { 1: [0, 0], 2: [-90, 0], 3: [0, -90], 4: [0, 90], 5: [90, 0], 6: [0, 180] }; // the turn that brings each face forward
@@ -68,30 +72,39 @@ class Match {
     clearTimeout(this.timer); this.timer = null;
     this.unsub?.(); this.unsub = null;
     this.run++; this.calm();
+    const again = this.info?.id === info.id;
     Object.assign(this, { info, events: [], series: [], parts: [], peekAt: null, turns: [], pos: -1, lost: false, rate: 1, seat: null });
     this.names = Object.fromEntries(info.players.map((p) => [p.color, p]));
     this.head = newState(info.order, info.board);
     this.state = newState(info.order, info.board);
     this.board.load(info.board);
     const el = $("board");
-    el.classList.remove("deal"); void el.offsetWidth; el.classList.add("deal");
+    el.classList.remove("deal"); void el.offsetWidth; el.classList.toggle("deal", !again);
     $("log").innerHTML = ""; $("now").innerHTML = "";
     this.buildPlayers(); this.drawPlayers(); this.drawRace(); this.status(); this.restDice();
     document.dispatchEvent(new CustomEvent("match", { detail: info }));
   }
 
-  async replay(id, auto = true) {
+  // stay: this match was on live. Its replay takes over where the viewer is
+  async replay(id, auto = true, stay = false) {
     const run = ++this.run, d = await replayOf(id);
     if (run !== this.run) return;
+    const { pos, seat, playing } = this;
     this.open({
       id, live: false, players: d.players, mode: { 2: "1v1", 3: "3p", 4: "4p" }[d.turnOrder.length],
-      board: d.board, order: d.turnOrder, goal: d.config?.victoryPoints || 10, completedAt: d.completedAt, aborted: d.status === "aborted",
+      board: d.board, order: d.turnOrder, goal: d.config?.victoryPoints || 10, completedAt: d.completedAt, aborted: d.status === "aborted", winner: d.winnerBotId,
     });
     this.push(d.events);
+    if (stay) {
+      if (seat) this.sit(seat);
+      this.seek(pos);
+      if (playing && this.pos < this.events.length - 1) this.play(); else this.pause();
+      return;
+    }
     // Open on a placed board, not an empty island
     const first = this.events.findIndex((e) => e.type === "diceRolled");
     this.seek(first < 0 ? this.events.length - 1 : first - 1);
-    if (auto && !REDUCED) this.play();
+    if (auto && !REDUCED) this.play(); else this.pause();
   }
 
   live(id, g) {
@@ -267,6 +280,7 @@ class Match {
         return Promise.all(go);
       }
       case "longestRoadAwarded": case "largestArmyAwarded": {
+        if (!c) return Promise.resolve();
         const el = document.createElement("div"), road = ev.type === "longestRoadAwarded";
         el.className = "award"; el.textContent = road ? "Longest road" : "Largest army";
         if (road) { this.board.focus(c); setTimeout(() => this.board.focus(null), 1500 * t); }
@@ -335,10 +349,9 @@ class Match {
   /* ---- Words ---- */
   name(c) { return `<span class="who" style="--c:${pcol(c)}">${esc(this.names[c]?.name || c)}</span>`; }
   say(ev, quiet) {
-    const f = SAY[ev.type], log = $("log");
-    if (!f) return;
     if (ev.type === "resourceStolen" && this.seat && this.seat !== ev.player && this.seat !== ev.target) ev = { ...ev, resource: null };
-    const li = document.createElement("li"), html = `${this.name(ev.player)} ${f(ev, (c) => this.name(c))}`, now = $("now");
+    const log = $("log"), li = document.createElement("li"), html = tell(ev, (c) => this.name(c)), now = $("now");
+    if (!html) return;
     li.innerHTML = html;
     now.innerHTML = `<span>${html}</span>`;
     if (!quiet && !REDUCED && this.rate < 5) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -527,7 +540,7 @@ class Match {
   cursor() {
     const at = Math.max(0, this.pos), s = this.series[at] || [];
     $("scrub").value = at;
-    $("scrub").setAttribute("aria-valuetext", `Turn ${this.state.turn}. ${this.info.order.map((c, k) => `${this.names[c].name} ${s[k] || 0}`).join(", ")}`);
+    $("scrub").setAttribute("aria-valuetext", `${turnName(this.state.turn)}. ${this.info.order.map((c, k) => `${this.names[c].name} ${s[k] || 0}`).join(", ")}`);
     $("time").style.setProperty("--at", `${at / Math.max(1, this.series.length - 1) * 100}%`);
   }
 
@@ -544,7 +557,7 @@ class Match {
       for (let d = 0; d <= near && hit < 0; d++) for (const j of [i - d, i + d]) if (hit < 0 && j > 0 && j <= n) { const w = this.series[j].findIndex((v, x) => v > this.series[j - 1][x]); if (w >= 0) { i = j; hit = w; } }
       const ev = this.events[i], c = this.info.order[hit];
       const how = hit < 0 ? "" : ev.type === "devCardBought" ? "bought a <b>victory point</b> card" : ev.player === c && SAY[ev.type] ? SAY[ev.type](ev, (x) => this.name(x)) : "scored";
-      peek.innerHTML = `<b>Turn ${this.turns[i]}</b>${how ? ` ${this.name(c)} ${how}` : ""}`;
+      peek.innerHTML = `<b>${turnName(this.turns[i])}</b>${how ? ` ${this.name(c)} ${how}` : ""}`;
       track.style.setProperty("--p", `${k * 100}%`); track.style.setProperty("--k", `${-k * 100}%`);
       track.classList.add("on");
       if (!e.buttons && this.peekAt !== i) { this.peekAt = i; this.drawRows(); }
@@ -554,7 +567,7 @@ class Match {
 
   controls() {
     const el = $("controls");
-    el.innerHTML = `<button data-a="prev" aria-label="Previous turn">${ui("prev")}</button><button data-a="play" class="main"></button><button data-a="next" aria-label="Next turn">${ui("next")}</button>
+    el.innerHTML = `<button data-a="prev" aria-label="Previous turn">${ui("prev")}</button><button data-a="play" class="main" aria-label="Play"></button><button data-a="next" aria-label="Next turn">${ui("next")}</button>
       <button data-a="speed" aria-label="Playback speed"></button><button data-a="live">Jump to live</button><div id="time" class="track"><div class="bar-t"><i></i></div><div id="dots" aria-hidden="true"></div><i class="knob"></i><div class="peek" aria-hidden="true"></div><input id="scrub" type="range" min="0" step="1" aria-label="Match position"></div><button data-a="share">${ui("link")}<span>Share</span></button>`;
     this.timeline();
     const act = {
@@ -562,7 +575,7 @@ class Match {
       prev: () => { hold(); this.turn(-1); },
       next: () => { hold(); this.turn(1); },
       speed: () => { this.speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[this.speed]; this.status(); },
-      live: () => { chosen = null; this.seek(this.events.length - 1); this.play(); },
+      live: () => { if (!OWN_PAGE) chosen = null; this.seek(this.events.length - 1); this.play(); player.focus({ preventScroll: true }); },
       share: async () => {
         const t = el.querySelector("[data-a=share] span");
         try { await navigator.clipboard.writeText(location.origin + gameUrl(this.info.id)); t.textContent = "Link copied"; } catch { t.textContent = "Couldn't copy"; }
@@ -570,8 +583,11 @@ class Match {
       },
     };
     el.onclick = (e) => { const b = e.target.closest("button"); if (b && this.info) act[b.dataset.a](); };
-    document.addEventListener("keydown", (e) => {
-      if (!this.info || e.target.closest("input,textarea,button,a") || e.ctrlKey || e.metaKey || e.altKey) return;
+    // The keys belong to whoever is in the player, and there not to what uses them itself. A click on the board puts you in it
+    const player = document.querySelector("#watch .pan");
+    player.tabIndex = -1;
+    player.addEventListener("keydown", (e) => {
+      if (!this.info || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest(`input,textarea,select,summary,[contenteditable],#log${e.key === " " ? ",button,a" : ""}`)) return;
       const a = { " ": "play", ArrowLeft: "prev", ArrowRight: "next" }[e.key];
       if (a) { e.preventDefault(); act[a](); }
     });
@@ -587,7 +603,7 @@ class Match {
     c.querySelector("[data-a=live]").hidden = !(i.live && (!this.playing || this.behind()));
     const now = i.live && this.playing && !this.behind() && !this.state.winner && !this.lost;
     const label = this.lost ? "Connection lost" : this.state.winner ? "Final" : now ? "Live" : i.live ? "Paused" : "Replay";
-    const html = `<span class="pill ${now ? "live" : ""}">${label}</span><span>${esc(NAME[i.mode] || i.mode)}</span><span>Turn ${Number(this.state.turn)}</span>${i.live ? "" : `<span>Finished ${ago(i.completedAt)}</span>`}${document.documentElement.dataset.page === "match" ? "" : `<a class="more" href="${gameUrl(i.id)}">Match analysis ${chev}</a>`}${ASKS_LESS ? `<button class="more" data-motion title="This device asks websites for less motion">Turn ${REDUCED ? "on" : "off"} animations</button>` : ""}`;
+    const html = `<span class="pill ${now ? "live" : ""}">${label}</span><span>${esc(NAME[i.mode] || i.mode)}</span><span>${turnName(this.state.turn)}</span>${i.live ? "" : `<span>${i.aborted ? "Abandoned" : "Finished"} ${ago(i.completedAt)}</span>`}${OWN_PAGE ? "" : `<a class="more" href="${gameUrl(i.id)}">Match analysis ${chev}</a>`}${ASKS_LESS ? `<button class="more" data-motion title="This device asks websites for less motion">Turn ${REDUCED ? "on" : "off"} animations</button>` : ""}`;
     if ($("state").dataset.h !== html) { $("state").dataset.h = html; $("state").innerHTML = html; }
   }
 
@@ -635,8 +651,9 @@ class Match {
   }
 }
 
-/* What to watch: the link's game, else a live one, else the latest finished one */
-let liveGames = [], recentGames = [], chosen = document.documentElement.dataset.page === "match" ? idOf(location.pathname) : null, waiting = null;
+/* What to watch: a match's own page shows that match and no other. The home page: a live one, else the latest finished one */
+const OWN_PAGE = document.documentElement.dataset.page === "match";
+let liveGames = [], recentGames = [], chosen = OWN_PAGE ? idOf(location.pathname) : null, waiting = null;
 const match = new Match();
 hint("#board .tile", (el) => match.onTile(el), 90);
 hint("#board .ship", (el) => match.onPort(el));
@@ -645,7 +662,7 @@ hint("#bank", () => match.onBank());
 hint(".hand .rc", ({ dataset: { r } }) => (r === "back" || r === "dev" ? `<b>${r === "dev" ? "Development card" : "Face-down card"}</b><p>${match.seat ? "Can't be seen from this seat" : "Hidden while the match is live"}</p>` : `<b class="cap1">${DEV[r] || r}</b>`), 120);
 hint(".seat", (el) => (el.getAttribute("aria-pressed") === "true" ? "Show every hand again" : "Watch from this seat"), 200);
 // Once someone takes the controls, the page stops choosing matches for them
-function hold() { clearTimeout(waiting); chosen = match.info.id; }
+function hold() { chosen = match.info.id; }
 const fail = () => { if (!match.info) $("state").textContent = "The match feed isn't answering. Reload to try again."; };
 async function recent(n) {
   const snap = await db.collection("games").where("status", "in", ["completed", "aborted"]).orderBy("completedAt", "desc").limit(n).get();
@@ -655,10 +672,10 @@ async function recent(n) {
 }
 function drawLive() {
   $("livelist").innerHTML = liveGames.filter((g) => g.id !== match.info?.id)
-    .map((g) => `<button data-live="${esc(g.id)}"><i></i><span>Live now: ${g.players.map((p) => esc(p.name)).join(" v ")}</span></button>`).join("");
+    .map((g) => `<a href="${gameUrl(g.id)}" data-live="${esc(g.id)}"><i></i><span>Live now: ${g.players.map((p) => esc(p.name)).join(" v ")}</span></a>`).join("");
 }
 async function pick() {
-  if (!chosen) {
+  if (!OWN_PAGE && !chosen) {
     if (liveGames.length) {
       if (!match.info?.live || match.state.winner || !liveGames.some((g) => g.id === match.info.id)) match.live(liveGames[0].id, liveGames[0]);
     } else if (recentGames.length && (!match.info || match.info.live || match.state.winner)) {
@@ -667,6 +684,12 @@ async function pick() {
   }
   drawLive();
 }
+// A live match someone picked can stop without a winner: its replay says so. Else the page moves on
+async function ended() {
+  const id = chosen;
+  if (id && await replayOf(id).catch(() => null) && chosen === id && match.info.live) await match.replay(id, false, true);
+  await pick();
+}
 async function watch(id) {
   clearTimeout(waiting);
   chosen = id;
@@ -674,9 +697,10 @@ async function watch(id) {
   if (g) match.live(id, g); else await match.replay(id).catch(fail);
   drawLive();
 }
+// On the home page a live match opens in place; anywhere else, or in a new tab, it is a link like any other
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-live]");
-  if (!b) return;
+  if (!b || OWN_PAGE || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   watch(b.dataset.live);
   $("board").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" });
@@ -689,6 +713,7 @@ document.addEventListener("click", (e) => {
   $("state").querySelector("[data-motion]").focus({ preventScroll: true });
 });
 document.addEventListener("finished", () => {
+  if (OWN_PAGE) return;
   clearTimeout(waiting);
   if (!chosen) waiting = setTimeout(async () => { await recent(24).catch(() => {}); pick(); }, 12000);
 });
@@ -696,17 +721,48 @@ db.collection("games").where("status", "==", "active").limit(4).onSnapshot((snap
   const ids = () => liveGames.map((g) => g.id).join(), before = ids();
   liveGames = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.boardJson && Date.now() - when(g.createdAt) < 3 * 36e5)
     .sort((a, b) => when(b.createdAt) - when(a.createdAt));
+  if (OWN_PAGE) return drawLive();
   if (ids() === before && match.info) return;
   // A match that just ended finishes on screen before the page moves on
   if (match.info?.live && !liveGames.some((g) => g.id === match.info.id)) {
-    if (!match.state.winner) { clearTimeout(waiting); waiting = setTimeout(pick, 30000); }
+    if (!match.state.winner) { clearTimeout(waiting); waiting = setTimeout(ended, 30000); }
     drawLive();
   } else pick();
 }, fail);
-if (chosen) match.replay(chosen).catch(async () => {
-  const d = await db.collection("games").doc(chosen).get().catch(() => null);
-  if (d?.exists && d.data().status === "active") match.live(d.id, d.data()); else if (document.documentElement.dataset.page === "match") document.dispatchEvent(new CustomEvent("nomatch"));
-});
+
+/* A match's own page: its replay, or the match itself until it ends */
+async function start() {
+  try {
+    if (!chosen) throw Object.assign(new Error("No match in this address"), { missing: true });
+    await match.replay(chosen);
+  } catch (e) {
+    if (e.live) follow(); else document.dispatchEvent(new CustomEvent("nomatch", { detail: e }));
+  }
+}
+// The match's own document says when it ends: the list of live matches is short and may not have it
+function follow() {
+  const lost = (e) => {
+    if (match.info) { match.lost = true; match.status(); return; }
+    stop();
+    document.dispatchEvent(new CustomEvent("nomatch", { detail: e }));
+  };
+  const stop = db.collection("games").doc(chosen).onSnapshot((d) => {
+    const g = d.data();
+    if (!g) return lost(new Error("No answer")); // offline: it was there a moment ago
+    if (g.status === "active") { if (!match.info) match.live(d.id, g); return; }
+    stop();
+    if (match.info) over(g.status === "aborted"); else start();
+  }, lost);
+}
+// Its last moves arrive just after it is marked finished, and whoever is following sees them out before the replay takes over
+async function over(aborted) {
+  const since = Date.now(), end = () => match.events.length - 1;
+  while ((!aborted && match.events[end()]?.type !== "gameWon" && Date.now() - since < 30000) || (match.playing && match.pos < end())) await wait(500);
+  if (match.playing && match.state.winner) await wait(5000);
+  while (!await match.replay(chosen, false, true).then(() => true, () => false)) { match.lost = true; match.status(); await wait(15000); }
+}
+// Once the whole page is here: the analysis listens for the match
+if (OWN_PAGE) document.addEventListener("DOMContentLoaded", start);
 hint(".pt", (el) => {
   const k = [...$("race").querySelectorAll(".lap")].indexOf(el.closest(".lap")), { k: key, kind } = el.dataset, at = match.peekAt ?? Math.max(0, match.pos);
   let i = at;

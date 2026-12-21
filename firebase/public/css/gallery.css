@@ -50,7 +50,7 @@ h1{font-size:clamp(42px,4.3vw,64px);line-height:1.07;letter-spacing:-.028em}.sub
 .pl .hand{grid-column:1/-1;margin-top:3px}.pl:has([aria-pressed=true]) .hand{display:none}
 .feed{flex:1;min-height:76px;border-top:1px solid var(--line);margin-top:4px;padding-top:8px;display:flex}#log{flex:1;contain:size;overflow:auto;font-size:14px;color:var(--dim);scrollbar-width:thin;scrollbar-color:var(--up) transparent;padding-left:10px}#log li{padding:3px 0}#log li.big{color:var(--ink)}#log:empty::before{content:"Waiting for the first move"}#log b,#log .who{color:var(--ink);font-weight:500}
 .dock{grid-column:1/-1;display:grid;gap:12px;padding-top:8px}
-#controls button,#livelist button{border:1px solid var(--line);font-weight:500;font-size:15px}#controls .main{border-color:transparent}
+#controls button,#livelist a{border:1px solid var(--line);font-weight:500;font-size:15px}#controls .main{border-color:transparent}
 
 .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.tabs button{display:flex;align-items:center;gap:11px;height:50px;padding:0 24px;border-radius:7px;color:var(--dim);white-space:nowrap;transition:background .15s,color .15s}.tabs button:hover,.tabs [aria-selected=true]{color:var(--ink)}
 .seats{display:flex;flex:none;gap:3px}.seats i{width:8px;height:9px;background:currentColor;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}

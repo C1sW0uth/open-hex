@@ -84,9 +84,9 @@ function applyEvent(s, ev) {
     case "resourcesProduced":
       for (const [c, res] of Object.entries(ev.production || {})) if (s.players[c]) give(s.players[c], res);
       break;
-    case "diceRolled": s.dice = [ev.die1, ev.die2]; s.current = ev.player; break;
+    case "diceRolled": s.dice = [ev.die1, ev.die2]; s.current = ev.player; s.turn ||= 1; break;
     case "turnEnded": {
-      s.turn = ev.turnNumber || s.turn + 1;
+      s.turn = (ev.turnNumber || s.turn) + 1; // the event carries the turn that ended
       const alive = s.order.filter((c) => !s.players[c].left);
       s.current = alive[(alive.indexOf(ev.player) + 1) % alive.length] || s.current;
       break;

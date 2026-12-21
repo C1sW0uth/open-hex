@@ -19,6 +19,7 @@ header .in {min-height:64px}
 nav.main a,#theme {font-size:var(--detail);border-radius:var(--r);color:var(--dim)}
 nav.main a.on,nav.main a:hover {color:var(--ink)}
 :focus-visible {outline:2px solid var(--focus);outline-offset:4px}
+.pan.live:focus-visible {outline-offset:-2px}
 .hero {grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:48px;padding-block:48px 80px}
 .intro {align-items:start;padding-block:48px 24px}
 .hero h1,.top-b h1 {font:400 var(--hero)/1 var(--display);letter-spacing:-.04em;margin:0;animation:none}
@@ -153,7 +154,7 @@ summary:hover {color:var(--ink)}
 /* Review refinements */
 #tip,#winner {background:var(--pan);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--r)}
 #tip,.names a,.tick span,.tip,.ends,.even span,.note,select {font-size:var(--detail)}
-.gl,.tip,.cross span,#controls button,#livelist button,.tabs .gl {border-radius:var(--r)}
+.gl,.tip,.cross span,#controls button,#livelist a,.tabs .gl {border-radius:var(--r)}
 #tip,.duel i,.seat,.seat .ic,.mark,.water,.tip,.more,.watch,.tabs button {transition-duration:180ms;transition-timing-function:ease-out}
 #rank .scroll {overscroll-behavior-inline:contain}
 #rank .chart {min-width:calc(48px + var(--n)*80px)}

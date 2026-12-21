@@ -530,6 +530,26 @@ def _update_head_to_head(game_id: str) -> None:
 # Replay saving to GCS
 # ---------------------------------------------------------------------------
 
+def replay_json(game_id: str, game: dict, db=None) -> dict:
+    """A finished game's replay: the game log, then who played it, how it
+    ended and how long each seat took."""
+    config = _config_from_json(json.loads(game["configJson"]))
+    board = _board_from_json(json.loads(game["boardJson"]))
+    events = [_event_from_json(json.loads(edata["eventJson"]))
+              for edata in event_docs(game_id, game, db=db)]
+    turn_order = [PlayerColor(c) for c in json.loads(game["turnOrderJson"])]
+
+    replay = game_log_to_json(config, board, turn_order, events)
+    replay["gameId"] = game_id
+    replay["players"] = game["players"]
+    replay["status"] = game["status"]
+    replay["winnerBotId"] = game.get("winnerBotId")
+    replay["completedAt"] = game.get("completedAt")
+    if game.get("durationStats"):
+        replay["durationStats"] = game["durationStats"]
+    return replay
+
+
 def _save_replay_to_gcs(game_id: str) -> None:
     """Save the full replay JSON to GCS after a game completes."""
     try:
@@ -537,30 +557,12 @@ def _save_replay_to_gcs(game_id: str) -> None:
         game_doc = db.collection("games").document(game_id).get()
         if not game_doc.exists:
             return
-        game = game_doc.to_dict()
-
-        config = _config_from_json(json.loads(game["configJson"]))
-        board = _board_from_json(json.loads(game["boardJson"]))
-
-        events = [_event_from_json(json.loads(edata["eventJson"]))
-                  for edata in event_docs(game_id, game, db=db)]
-
-        turn_order = [PlayerColor(c) for c in json.loads(game["turnOrderJson"])]
-        game_log = game_log_to_json(config, board, turn_order, events)
-
-        # Add metadata
-        game_log["gameId"] = game_id
-        game_log["players"] = game["players"]
-        game_log["status"] = game["status"]
-        game_log["winnerBotId"] = game.get("winnerBotId")
-        game_log["completedAt"] = game.get("completedAt")
-        if game.get("durationStats"):
-            game_log["durationStats"] = game["durationStats"]
+        replay = replay_json(game_id, game_doc.to_dict(), db)
 
         client = gcs.Client()
         bucket = client.bucket(cfg.GCS_REPLAY_BUCKET)
         blob = bucket.blob(f"replays/{game_id}.json")
-        blob.upload_from_string(json.dumps(game_log), content_type="application/json")
+        blob.upload_from_string(json.dumps(replay), content_type="application/json")
     except Exception as e:
         print(f"Failed to save replay to GCS for {game_id}: {e}")
 

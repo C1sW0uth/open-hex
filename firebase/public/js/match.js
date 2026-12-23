@@ -638,7 +638,7 @@ class Match {
         setTimeout(() => { t.textContent = "Share"; t.className = ""; }, 1600);
       },
     };
-    el.onclick = (e) => { const b = e.target.closest("button"); if (!b || !this.info) return; if (b.dataset.a !== "sound") Sound.play("click", { keep: true }); act[b.dataset.a](); };
+    el.onclick = (e) => { const b = e.target.closest("button"); if (!b || !this.info) return; if (b.dataset.a !== "sound") Sound.play("click", { keep: true }); if (!this.step?.(b.dataset.a)) act[b.dataset.a](); };
     // The keys belong to whoever is in the player, and there not to what uses them itself. A click on the board puts you in it
     const player = document.querySelector("#watch .pan");
     player.tabIndex = -1;
@@ -654,7 +654,7 @@ class Match {
     player.addEventListener("keydown", (e) => {
       if (!this.info || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest(`input,textarea,select,summary,[contenteditable],#log${e.key === " " ? ",button,a" : ""}`)) return;
       const a = { " ": "play", ArrowLeft: "prev", ArrowRight: "next", m: "sound" }[e.key];
-      if (a) { e.preventDefault(); act[a](); }
+      if (a) { e.preventDefault(); if (!this.step?.(a)) act[a](); } // step: review goes by decisions, not turns
     });
     document.addEventListener("click", (e) => { const b = e.target.closest("[data-seat]"); if (b && this.info) { Sound.play("click", { keep: true }); this.sit(b.dataset.seat || this.seat); } });
     new ResizeObserver(() => { if (this.info) { this.drawHands(); this.drawTurn(); } }).observe($("players"));

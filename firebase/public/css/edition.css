@@ -257,7 +257,14 @@ th button,.more,.watch {padding-inline:0}
 .pt svg {width:14px;height:14px;fill:#141716;--k:#141716;--l:#141716}
 .pt .ic {width:18px;height:18px}
 /* The timeline sits with the buttons that drive it, as on any video */
-#controls {flex-wrap:nowrap}
+#controls {flex-wrap:nowrap;container-type:inline-size}
+#controls [data-a=sound] {color:var(--dim)}
+#controls [data-a=sound][aria-pressed=true] {color:inherit}
+#ask {position:absolute;left:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--r);background:#0009;color:#fff;font-size:var(--detail);pointer-events:none}
+#ask[hidden] {display:none}
+#ask .ui {width:18px;height:18px}
+/* In a narrow player Share is its icon alone, until it has something to say */
+@container(max-width:600px) {#controls [data-a=share] span:not(.said) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 #time {position:relative;flex:1;height:44px;margin-inline:16px}
 #time:has(:focus-visible) {outline:2px solid var(--focus);outline-offset:4px;border-radius:4px}
 .bar-t {position:absolute;inset:20px 0;background:var(--up);border-radius:2px;overflow:hidden}

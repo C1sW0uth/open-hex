@@ -43,20 +43,20 @@ function rateOf(s, map, c, r) {
 }
 
 /* What the rules allowed in this position. s: the state just before the choice */
-function spots(s, map, c, what, limit = {}) {
+function spots(s, map, c, what) {
   const taken = new Map(s.buildings.map((b) => [b.at, b])), mine = s.roads.filter((r) => r.player === c), out = [];
   const free = (k) => !taken.has(k) && !map.corners.get(k).near.some((n) => taken.has(n));
   if (what === "start") return [...map.corners].filter(([k]) => free(k)).map(([k, q]) => ({ k, at: q.v, what: "settlement", pips: worth(q), land: landOf(q), port: q.port }));
   if (what === "settlement") {
-    if (s.buildings.filter((b) => b.player === c && !b.city).length >= (limit.maxSettlements || 5)) return out;
+    if (s.buildings.filter((b) => b.player === c && !b.city).length >= 5) return out;
     return [...new Set(mine.flatMap((r) => [r.a, r.b]))].filter((k) => map.corners.has(k) && free(k)).map((k) => { const q = map.corners.get(k); return { k, at: q.v, what, pips: worth(q), land: landOf(q), port: q.port }; });
   }
   if (what === "city") {
-    if (s.buildings.filter((b) => b.player === c && b.city).length >= (limit.maxCities || 4)) return out;
+    if (s.buildings.filter((b) => b.player === c && b.city).length >= 4) return out;
     return s.buildings.filter((b) => b.player === c && !b.city).map((b) => { const q = map.corners.get(b.at); return { k: b.at, at: q.v, what, pips: worth(q), land: landOf(q), port: null }; });
   }
   if (what === "road") {
-    if (mine.length >= (limit.maxRoads || 15)) return out;
+    if (mine.length >= 15) return out;
     const used = new Set(s.roads.map((r) => [r.a, r.b].sort().join("|"))), ends = new Set(mine.flatMap((r) => [r.a, r.b]));
     const joins = (k) => { const b = taken.get(k); return b ? b.player === c : ends.has(k); };
     for (const [k, e] of map.edges) if (!used.has(k) && (joins(vkey(e.a)) || joins(vkey(e.b)))) out.push({ k, a: e.a, b: e.b, what });
@@ -76,20 +76,34 @@ function robberSpots(s, map, board, c, friendly) {
   }
   return out;
 }
-/* Everything a bot could do at this point of its turn. held: development cards it may already play */
-function options(s, map, c, cfg, held) {
-  const p = s.players[c], out = [], add = (what, list) => { if (list.length) out.push({ what, spots: list }); };
-  if (can(p, PRICE.city)) add("city", spots(s, map, c, "city", cfg));
-  if (can(p, PRICE.settlement)) add("settlement", spots(s, map, c, "settlement", cfg));
-  if (can(p, PRICE.road)) add("road", spots(s, map, c, "road", cfg));
-  if (can(p, PRICE.dev)) out.push({ what: "dev", spots: [] });
-  for (const d of ["knight", "roadBuilding", "yearOfPlenty", "monopoly"]) if (held?.[d] > 0) out.push({ what: d, spots: [] });
-  const bank = RES.map((r) => ({ r, rate: rateOf(s, map, c, r), n: p.hand[r] || 0 })).filter((x) => x.n >= x.rate);
+/* Where a knight may send it. A knight that takes largest army moves two points first, and the friendly robber goes by points */
+function knightSpots(s, map, board, c, friendly) {
+  const n = s.players[c].knights + 1, holder = s.order.find((q) => s.players[q].largestArmy);
+  if (!friendly || holder === c || n < 3 || (holder && n <= s.players[holder].knights)) return robberSpots(s, map, board, c, friendly);
+  const players = { ...s.players, [c]: { ...s.players[c], vp: s.players[c].vp + 2 } };
+  if (holder) players[holder] = { ...players[holder], vp: players[holder].vp - 2 };
+  return robberSpots({ ...s, players }, map, board, c, friendly);
+}
+/* Everything a bot could do at this step of its turn. Before the dice only a development card can be played */
+function options(s, map, { player: c, rolled, held, deck, stock }) {
+  const p = s.players[c], out = [], add = (what, list) => { if (list.length) out.push({ what, spots: list }); }, roads = spots(s, map, c, "road");
+  if (rolled) {
+    if (can(p, PRICE.city)) add("city", spots(s, map, c, "city"));
+    if (can(p, PRICE.settlement)) add("settlement", spots(s, map, c, "settlement"));
+    if (can(p, PRICE.road)) add("road", roads);
+    if (can(p, PRICE.dev) && deck > 0) out.push({ what: "dev", spots: [] });
+  }
+  for (const d of ["knight", "roadBuilding", "yearOfPlenty", "monopoly"]) {
+    if (!held[d] || (d === "roadBuilding" && !roads.length) || (d === "yearOfPlenty" && tally3(stock) < 2)) continue;
+    out.push({ what: d, spots: [] });
+  }
+  const bank = rolled ? RES.map((r) => ({ r, rate: rateOf(s, map, c, r), n: p.hand[r] || 0 })).filter((x) => x.n >= x.rate && RES.some((q) => q !== x.r && stock[q] > 0)) : [];
   if (bank.length) out.push({ what: "bank", spots: [], bank });
   return out;
 }
 
-/* The match cut into steps, one decision each. from and to are positions in its events */
+/* The match cut into steps, one decision each. from and to are positions in its events.
+   held: development cards it may play now. deck and stock: what the bank still has */
 const JOINS = /^(resourcesProduced|resourcesDiscarded|setupResourcesGranted|resourceStolen|longestRoadAwarded|largestArmyAwarded|freeRoadPlaced|gameWon|playerLeft)$/;
 const STEP = {
   setupSettlementPlaced: "start", setupRoadPlaced: "startRoad", diceRolled: "roll", robberMoved: "robber", knightPlayed: "knight", settlementBuilt: "settlement", cityBuilt: "city",
@@ -98,7 +112,7 @@ const STEP = {
 };
 function stepsOf(info, events) {
   const s = newState(info.order, info.board), out = [];
-  let mover = info.order[0], bought = {}, played = false;
+  let mover = info.order[0], bought = {}, played = false, rolled = false, deck = 25;
   events.forEach((e, i) => {
     const last = out.at(-1), kind = STEP[e.type], talk = e.type.startsWith("trade");
     if (e.type === "diceRolled") mover = e.player;
@@ -106,11 +120,14 @@ function stepsOf(info, events) {
     else if (kind) {
       const c = kind === "talk" ? mover : e.player, p = s.players[c], held = {};
       for (const d of ["knight", "roadBuilding", "yearOfPlenty", "monopoly"]) held[d] = played ? 0 : Math.max(0, (p.dev[d] || 0) - (bought[d] || 0));
-      out.push({ kind, player: c, from: i, to: i, turn: s.turn || (kind === "roll" ? 1 : 0), held, first: e });
+      out.push({ kind, player: c, from: i, to: i, turn: s.turn || (kind === "roll" ? 1 : 0), held, rolled, deck, first: e,
+        stock: Object.fromEntries(RES.map((r) => [r, 19 - s.order.reduce((n, q) => n + (s.players[q].hand[r] || 0), 0)])) });
     } else if (last) last.to = i;
+    if (e.type === "diceRolled") rolled = true;
+    if (e.type === "devCardBought") deck--;
     if (e.type === "devCardBought" && e.card) bought[e.card] = (bought[e.card] || 0) + 1;
     if (/^(knight|monopoly|yearOfPlenty|roadBuilding)Played$/.test(e.type)) played = true;
-    if (e.type === "turnEnded") { bought = {}; played = false; }
+    if (e.type === "turnEnded") { bought = {}; played = false; rolled = false; }
     applyEvent(s, e);
   });
   return out.map((x, k) => ({ ...x, k }));
@@ -145,4 +162,4 @@ function signs(s, map, goal) {
     return [...f, ...f.map((v) => v * late)];
   });
 }
-if (typeof module !== "undefined") module.exports = { mapOf, spots, robberSpots, options, stepsOf, offersOf, through, signs, income, rateOf };
+if (typeof module !== "undefined") module.exports = { mapOf, spots, robberSpots, knightSpots, options, stepsOf, offersOf, through, signs, income, rateOf };

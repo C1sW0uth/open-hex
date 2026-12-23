@@ -17,7 +17,7 @@ const Review = {
   load() {
     const m = match, info = m.info;
     this.id = info.id; this.full = m.events.slice(); this.map = mapOf(info.board); this.view = null; this.k = 0;
-    this.cfg = {}; this.steps = stepsOf(info, this.full);
+    this.steps = stepsOf(info, this.full);
     const s = newState(info.order, info.board);
     this.line = []; let i = 0;
     for (const x of this.steps) {
@@ -164,7 +164,7 @@ const Review = {
   // A bot can work out another's choices only from cards it knows. Where the robber or a first settlement may go is on the board for all
   hides(s, x) { const p = s.players[x.player]; return !!this.view && this.view !== x.player && !/^(start|startRoad|robber)$/.test(x.kind) && p.unknown + p.devUnknown > 0; },
   decision(s, x) {
-    const c = x.player, p = s.players[c], cfg = this.cfg, m = this.map, e = x.first, hidden = this.hides(s, x);
+    const c = x.player, p = s.players[c], m = this.map, e = x.first, hidden = this.hides(s, x);
     this.open3 = null;
     let html = "";
     if (x.kind === "roll") {
@@ -179,8 +179,8 @@ const Review = {
     else if (x.kind === "startRoad") { const b = s.buildings.findLast((q) => q.player === c); groups = [{ what: "startRoad", spots: spots(s, m, c, "road").filter((q) => vkey(q.a) === b.at || vkey(q.b) === b.at) }]; }
     else if (x.kind === "robber") groups = [{ what: "robber", spots: robberSpots(s, m, match.info.board, c, friendly) }];
     else {
-      groups = options(s, m, c, cfg, x.held);
-      if (x.kind === "knight") { const g = groups.find((q) => q.what === "knight"); if (g) g.spots = robberSpots(s, m, match.info.board, c, friendly); }
+      groups = options(s, m, x);
+      if (x.kind === "knight") { const g = groups.find((q) => q.what === "knight"); if (g) g.spots = knightSpots(s, m, match.info.board, c, friendly); }
     }
     const done = e.vertex ? vkey(e.vertex) : e.vertices ? ekey(...e.vertices) : e.location ? vkey(e.location) : null, mine = x.kind;
     this.open3 = { groups, done, c, kind: mine };
@@ -197,7 +197,7 @@ const Review = {
       if (g.what === mine && at >= few.length) few.push(rows[at]);
       const n = l.length, played = g.what === mine;
       return `<li class="${played ? "did" : ""}"><button class="op" data-of="${g.what}">${CHOICE[g.what]}<span class="nt">${g.bank ? g.bank.map((b) => `${b.rate} ${b.r}`).join(" or ") : n ? plural(n, /robber|knight/.test(g.what) ? "tile" : g.what === "road" || g.what === "startRoad" ? "place" : "corner") : ""}</span>${played && at < 0 ? "<em>Played</em>" : ""}</button>${few.length && (played || few.length < 5 || groups.length < 3) ? `<ul class="sp">${few.map(spotRow(g)).join("")}</ul>${played && at >= 0 && rows.length > few.length ? `<p class="nt pad">${place(rows.map(rank), rank(rows[at]))}</p>` : ""}` : ""}</li>`;
-    }).join("")}</ul>` : `<p class="dimt">Nothing it could pay for.</p>`;
+    }).join("")}</ul>` : `<p class="dimt">${x.rolled ? "Nothing it could pay for." : "Roll the dice."}</p>`;
     if (mine === "talk") html += `<p class="dimt pad">It asked the others for a trade instead.</p>`;
     if (mine === "end" && groups.length) html += `<p class="dimt pad">It stopped here and kept ${plural(handSize(p), "card")}.</p>`;
     return html;
@@ -306,17 +306,17 @@ const Review = {
 
   /* The position in words and data, for an engine or an AI agent */
   brief() {
-    const x = this.steps[this.k], info = match.info, s = this.before(), nm = (c) => match.names[c].name, w = [], evs = match.events, url = `https://openhex.io${gameUrl(info.id)}`, c = x.player, plain3 = (h) => h.replace(/<[^>]+>/g, "");
+    const x = this.steps[this.k], info = match.info, s = this.before(), nm = (c) => match.names[c].name, w = [], evs = match.events, url = `https://openhex.io${gameUrl(info.id)}`, c = x.player, plain3 = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content.textContent; };
     const cards = (p) => `${spoken(Object.fromEntries(RES.map((r) => [r, p.hand[r] || 0])))}${p.unknown ? `, ${p.unknown} unknown` : ""}`;
     w.push(`# OpenHex position for analysis`, ``, `Match: ${url}#step-${this.k + 1}`, `Every move as JSON: https://openhex.io/api/games/${info.id}/replay (this decision is at events[${x.from}], positions count from 0)`,
       `Game: ${NAME[info.mode] || info.mode}, first to ${info.goal} points. Seats in order: ${info.order.map((q) => `${nm(q)} (${q})`).join(", ")}`,
       `Seen: ${this.view ? `only what ${nm(this.view)} (${this.view}) could know` : "everything, including cards other bots could not see"}`, ``,
-      `## The decision`, `${x.turn ? `Turn ${x.turn}` : "Setup"}. ${nm(c)} (${c}) to decide.${s.dice && x.kind !== "roll" ? ` Dice this turn: ${s.dice.join(" + ")}.` : ""}`, ``, `| Bot | Points | Cards | Development cards | Knights | Longest run of roads |`, `|---|---|---|---|---|---|`,
+      `## The decision`, `${x.turn ? `Turn ${x.turn}` : "Setup"}. ${nm(c)} (${c}) to decide.${x.rolled && s.dice ? ` Dice this turn: ${s.dice.join(" + ")}.` : ""}`, ``, `| Bot | Points | Cards | Development cards | Knights | Longest run of roads |`, `|---|---|---|---|---|---|`,
       ...info.order.map((q) => { const p = s.players[q]; return `| ${nm(q)} (${q}) | ${p.vp + p.hiddenVp}${p.longestRoad ? ", longest road" : ""}${p.largestArmy ? ", largest army" : ""} | ${cards(p)} | ${Object.entries(p.dev).filter(([, n]) => n).map(([d, n]) => `${n} ${DEV[d]}`).join(", ") || "none"}${p.devUnknown ? `, ${p.devUnknown} hidden` : ""} | ${p.knights} | ${p.road} |`; }), ``);
     if (!this.hides(s, x) && x.kind !== "roll") {
       this.decision(s, x);
       const say = (q) => (q.a ? `edge ${vkey(q.a)} to ${vkey(q.b)}` : q.hit ? `tile ${q.k} (${q.res || "desert"}${q.n ? ` ${q.n}` : ""}; blocks ${Object.entries(q.hit).map(([h, n]) => `${nm(h)} ${n * q.pips}/36`).join(", ") || "nobody"})` : `corner ${q.k} (${q.land.map((t) => `${t.res} ${t.n}`).join(", ")}; ${q.pips}/36${q.port ? `; ${q.port.rate}:1 ${q.port.resource || "any"} port` : ""})`);
-      w.push(`## What the rules allowed`, ...(this.open3?.groups.length ? this.open3.groups.map((g) => `- ${CHOICE[g.what]}${g.bank ? `: ${g.bank.map((b) => `${b.rate} ${b.r} for 1`).join("; ")}` : g.spots.length ? `: ${g.spots.map(say).join(" | ")}` : ""}`) : ["- Nothing it could pay for"]), ...(s.turn && !/robber|start/.test(x.kind) ? ["- Offer a trade to the other bots", "- End the turn"] : []), ``);
+      w.push(`## What the rules allowed`, ...(this.open3?.groups.length ? this.open3.groups.map((g) => `- ${CHOICE[g.what]}${g.bank ? `: ${g.bank.map((b) => `${b.rate} ${b.r} for 1`).join("; ")}` : g.spots.length ? `: ${g.spots.map(say).join(" | ")}` : ""}`) : x.rolled ? ["- Nothing it could pay for"] : []), ...(!s.turn || x.kind === "robber" ? [] : x.rolled ? ["- Offer a trade to the other bots", "- End the turn"] : ["- Roll the dice"]), ``);
     }
     w.push(`## What it did`, `${plain3(this.title(x))}`, "```json", ...evs.slice(x.from, x.to + 1).filter((e) => !e.type.startsWith("trade") || x.to - x.from < 12 || e.type === "tradeExecuted").map((e) => JSON.stringify(e)), "```", ``);
     if (this.offers?.length) w.push(`## Offers this turn`, ...this.offers.map((q) => `- ${nm(q.by)} ${q.counter != null ? "counter-offered" : "offered"} ${spoken(q.give)} for ${spoken(q.want)}: ${q.deal ? `deal with ${nm(q.deal)}` : Object.entries(q.said).map(([h, y]) => `${nm(h)} ${y ? "yes" : "no"}`).join(", ") || "no answer"}`), ``);
@@ -324,7 +324,7 @@ const Review = {
     const next3 = this.steps.slice(this.k + 1, this.k + 13);
     if (next3.length) w.push(`## What happened next`, ...next3.map((y) => `- Turn ${y.turn}: ${plain3(this.title(y))}`), ``);
     w.push(`## Position before the decision`, "Corners and tiles are cube coordinates, as in the OpenHex API.", "```json", JSON.stringify({
-      seenBy: this.view || "everyone", turn: s.turn, player: c, dice: s.dice, robber: s.robber, board: { tiles: info.board.tiles, ports: info.board.ports },
+      seenBy: this.view || "everyone", turn: s.turn, player: c, dice: x.rolled ? s.dice : null, robber: s.robber, board: { tiles: info.board.tiles, ports: info.board.ports },
       buildings: s.buildings.map((b) => ({ player: b.player, type: b.city ? "city" : "settlement", vertex: b.v })), roads: s.roads.map((r) => ({ player: r.player, vertices: [r.va, r.vb] })),
       players: info.order.map((q) => { const p = s.players[q]; return { color: q, name: nm(q), points: p.vp + p.hiddenVp, hand: Object.fromEntries(RES.filter((r) => p.hand[r]).map((r) => [r, p.hand[r]])), unknownCards: p.unknown, devCards: Object.fromEntries(Object.entries(p.dev).filter(([, n]) => n)), unknownDevCards: p.devUnknown, knightsPlayed: p.knights, longestRoad: p.longestRoad, largestArmy: p.largestArmy }; }),
     }), "```", ``, `## Question`, `Look at this decision from ${nm(c)}'s side. What were the real alternatives, what would you have played and why, and what in the bot's logic would have to change to find it?`);
@@ -365,6 +365,8 @@ ICON.swap = '<path d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="currentColor
   for (const on of ["pointerover", "focusin"]) $("rv-now").addEventListener(on, (e) => { const b = e.target.closest("[data-of]"); Review.light(b?.dataset.of, b?.dataset.spot); });
   for (const on of ["pointerleave", "focusout"]) $("rv-now").addEventListener(on, () => Review.light());
   hint(".could [data-sp]", (el) => { const g = Review.open3?.groups.find((x) => x.what === el.dataset.of), q = g?.spots.find((x) => x.k === el.dataset.sp); return q ? `<b>${CHOICE[g.what]}</b>${q.land ? `<p class="row">${q.land.map((t) => `<span>${small(t.res)} on <b>${t.n}</b></span>`).join("")}</p><p class="dimt">${q.pips} rolls in 36 pay here</p>` : ""}` : ""; });
+  // A link to another step of the match already open
+  addEventListener("hashchange", () => { const at = /^#step-(\d+)$/.exec(location.hash); if (at && match.info && !match.info.live) Review.open(Number(at[1]) - 1); });
   document.addEventListener("match", ({ detail: i }) => {
     if (Review.on && Review.id !== i.id) { Review.on = false; $("watch").classList.remove("rv"); }
     setTimeout(() => { Review.tabs(); const at = /^#step-(\d+)$/.exec(location.hash); if (at && !i.live && match.events.length && !Review.on) Review.open(Number(at[1]) - 1); });

@@ -204,7 +204,7 @@ class Match {
     this.cursor(); this.status();
     if (this.rate > 4.5 || REDUCED || !seen) {
       // At full speed only what matters is heard
-      if (seen && (ev.player || ev.type === "resourcesProduced") && (this.rate <= 4.5 || BIG.test(ev.type))) this.sound(BRIEF[ev.type]);
+      if (seen && (ev.player || ev.type === "resourcesProduced") && (this.rate <= 4.5 || BIG.test(ev.type))) { this.sound(BRIEF[ev.type]); if (ev.type === "diceRolled" && ev.die1 + ev.die2 === 7) this.seven(); }
       this.say(ev); this.settle();
       if (ev.type === "diceRolled") this.restDice();
     } else {
@@ -236,8 +236,9 @@ class Match {
         return this.throwDice(home(), ev).then(() => { if (!now()) return;
           const lit = this.board.roll(ev.die1 + ev.die2);
           this.say(ev);
-          // The tiles that pay ring as they lift. A seven is one low note
-          if (ev.die1 + ev.die2 === 7) this.note(-5, { gain: .7 });
+          this.total(ev.die1 + ev.die2, true);
+          if (ev.die1 + ev.die2 === 7) this.seven();
+          // The tiles that pay ring as they lift
           lit.forEach((x, i) => this.note(i * 2, { gain: .45, after: 40 + i * 70, x: side(x) }));
         });
       case "resourcesProduced": {
@@ -379,11 +380,25 @@ class Match {
   faceUp(n) { const [x, y] = FACE[n] || [0, 0]; return `rotateX(-18deg) rotateY(20deg) rotateX(${x}deg) rotateY(${y}deg)`; }
   restDice() {
     const d = this.state.dice;
-    $("dice").classList.toggle("off", !d);
+    $("dice").classList.toggle("off", !d); this.total(d ? d[0] + d[1] : 0);
     if (d) document.querySelectorAll("#dice .cube").forEach((c, i) => { c.style.transform = this.faceUp(d[i]); });
   }
+  // What the dice came to, above them once they lie still
+  total(n, fresh) {
+    let el = $("total");
+    if (!el) { el = document.createElement("b"); el.id = "total"; el.setAttribute("aria-hidden", "true"); $("dice").append(el); }
+    el.textContent = n || ""; el.hidden = !n; el.classList.toggle("seven", n === 7);
+    if (n && fresh && !REDUCED) el.animate([{ scale: .3, opacity: 0 }, { scale: 1.25, opacity: 1, offset: .55 }, { scale: 1 }], { duration: 360 / this.rate, easing: "cubic-bezier(.2,.8,.3,1)" });
+  }
+  // A seven pays nobody and wakes the robber: a deep knock, and two low bells that fall and do not agree
+  seven() {
+    this.sound("robber", { bend: .55, gain: .9 });
+    this.sound("note", { bend: 2 ** (-11 / 12), gain: 1.3, after: 60 });
+    this.sound("note", { bend: 2 ** (-17 / 12), gain: 1.6, after: 300 });
+    this.sound("note", { bend: 2 ** (-16 / 12), gain: .8, after: 300, x: .4 });
+  }
   throwDice(from, ev) {
-    $("dice").classList.remove("off");
+    $("dice").classList.remove("off"); this.total(0);
     return Promise.all([...document.querySelectorAll("#dice .die")].map((d, i) => {
       const to = mid(d), z = d.getBoundingClientRect().width / d.offsetWidth, dx = (from[0] - to[0]) / z, dy = (from[1] - to[1]) / z, cube = d.firstElementChild, end = this.faceUp([ev.die1, ev.die2][i]), duration = (760 + i * 110) / this.rate, fs = [];
       cube.style.transform = end;

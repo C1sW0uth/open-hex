@@ -373,8 +373,8 @@ footer a:hover {color:var(--ink);text-decoration:underline;text-underline-offset
  #watch:not(.rv) #state {order:4;min-height:24px;gap:4px 14px;padding-inline:4px}
  #watch:not(.rv) #state .more {min-height:24px}
  #now {min-height:38px;padding:4px 10px 0;font-size:var(--detail);line-height:17px}#now .rc.sm {width:15px;height:19px}#now .sm .ic {width:13px;height:13px}
- #players {order:1}#controls {order:3}#race {order:5;margin-top:8px}#livelist {order:6}.side .feed {order:7}
- .side #bank {order:2;display:flex;gap:10px;margin:0;padding:5px 8px 6px}
+ #players {order:2}#controls {order:3}#race {order:5;margin-top:8px}#livelist {order:6}.side .feed {order:7}
+ .side #bank {order:1;display:flex;gap:10px;margin:0;padding:5px 8px 6px}
  #bank>div {flex:1;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px 3px;justify-items:stretch}
  #bank>div>:first-child {grid-column:1/-1;font-size:11px;line-height:14px}#bank small {display:inline;margin-left:5px;font-size:11px}
  .side #bank .rc {width:auto;height:30px;aspect-ratio:auto;padding-top:9px}.side #bank .rc .ic {width:17px;height:17px}

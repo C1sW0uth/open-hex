@@ -38,7 +38,7 @@ console.log(JSON.stringify(games.map(({ order, board, moves }) => {
   const s = g.newState(order, board);
   return moves.map((events) => {
     for (const e of events) g.applyEvent(s, e);
-    return { turn: s.turn, current: s.current, winner: s.winner, robber: pt(s.robber), players: Object.fromEntries(order.map((c) => {
+    return { turn: s.turn, current: s.current, winner: s.winner, robber: pt(s.robber), stock: g.devStock(s), players: Object.fromEntries(order.map((c) => {
       const p = s.players[c];
       return [c, { points: p.vp + p.hiddenVp, shown: p.vp, cards: g.handSize(p), hand: { ...p.hand }, unknown: p.unknown, dev: g.devSize(p), knights: p.knights, road: g.roadLength(s, c), longestRoad: p.longestRoad, largestArmy: p.largestArmy, left: p.left }];
     })) };
@@ -71,6 +71,7 @@ def truth(s: GameState) -> dict:
     return {
         "turn": s.turn_number, "current": s.current_player.value, "robber": [r.x, r.y, r.z],
         "winner": s.winner.value if s.winner else None,
+        "deck": sum(s.dev_card_deck.values()), "kinds": {k.value: n for k, n in s.dev_card_deck.items() if n},
         "players": {p.color.value: {
             "points": s.compute_vp(p.color), "shown": s.compute_public_vp(p.color),
             "cards": p.hand_size, "hand": {k.value: n for k, n in p.hand.items() if n},
@@ -113,7 +114,7 @@ class SameGameTest(unittest.TestCase):
                      play(4, 6, leaver=PlayerColor.WHITE)]
 
     def follow(self, view) -> list:
-        games = [{"order": o, "board": b, "moves": [[view(e) for e in m] for m in ms]}
+        games = [{"order": o, "board": b, "moves": [[view(e, len(o)) for e in m] for m in ms]}
                  for o, b, ms, _ in self.games]
         out = subprocess.run([NODE, "-e", FOLLOW, str(PUBLIC / "js/game.js")], input=json.dumps(games),
                              capture_output=True, text=True, timeout=60)
@@ -136,7 +137,7 @@ class SameGameTest(unittest.TestCase):
                     for key in ("cards", "dev", "knights", "road", "longestRoad", "largestArmy", "left"):
                         self.assertEqual(q[key], p[key], f"{c} {key}, {at}")
                     known = {r: k for r, k in q["hand"].items() if k}
-                    if full:
+                    if full or len(want["players"]) == 2:   # in 1v1 every hand can be counted
                         self.assertEqual((known, q["unknown"]), (p["hand"], 0), f"{c} hand, {at}")
                     else:   # what a spectator believes is held, is
                         for r, k in known.items():
@@ -145,10 +146,20 @@ class SameGameTest(unittest.TestCase):
                     self.assertEqual(q["points"], points, f"{c} points, {at}")
 
     def test_a_replay_agrees_with_the_engine(self):
-        self.check(lambda e: e, full=True)
+        self.check(lambda e, seats: e, full=True)
 
     def test_a_spectator_agrees_with_the_engine(self):
         self.check(public_event, full=False)
+
+    def test_what_is_left_of_the_development_cards(self):
+        for view, full in ((lambda e, seats: e, True), (public_event, False)):
+            for (_, _, _, states), seen in zip(self.games, self.follow(view)):
+                for want, got in zip(states, seen):
+                    left = got["stock"]
+                    self.assertEqual(left["deck"], want["deck"])
+                    self.assertEqual(sum(left["by"].values()), left["deck"] + left["hidden"])
+                    if full:
+                        self.assertEqual((left["hidden"], {k: n for k, n in left["by"].items() if n}), (0, want["kinds"]))
 
     def test_the_games_cover_the_events(self):
         seen = {e["type"] for _, _, moves, _ in self.games for m in moves for e in m}

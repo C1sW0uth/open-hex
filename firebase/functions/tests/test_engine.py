@@ -415,6 +415,13 @@ class PublicEventTest(unittest.TestCase):
         self.assertEqual(filter_event_for_player(bought, "red"), bought)
         self.assertEqual(filter_event_for_player(stolen, "blue"), stolen)
         self.assertEqual(filter_event_for_player(stolen, "white"), public_event(stolen))
+        self.assertEqual(public_event(stolen, 4), public_event(stolen))
+
+    def test_with_two_seats_a_steal_is_no_secret(self):
+        bought = {"type": "devCardBought", "player": "red", "card": "victoryPoint"}
+        stolen = {"type": "resourceStolen", "player": "red", "target": "blue", "resource": "ore"}
+        self.assertEqual(public_event(stolen, 2), stolen)
+        self.assertEqual(public_event(bought, 2), public_event(bought))
 
 
 if __name__ == "__main__":

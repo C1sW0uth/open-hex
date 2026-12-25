@@ -107,7 +107,7 @@ class SavedMovesTest(unittest.TestCase):
         self.assertIsNone(seq())
 
     def test_the_public_copy_hides_what_the_private_one_holds(self):
-        with mock.patch.dict(self.gm, public_event=lambda e: {"type": e["type"]}):
+        with mock.patch.dict(self.gm, public_event=lambda e, seats: {"type": e["type"]}):
             wrote, _ = self.first_move(privateEvents=True)
         full, shown = (json.loads(wrote[f"games/g/{c}/00000007"]["eventJson"]) for c in ("privateEvents", "events"))
         self.assertIn("vertex", full)

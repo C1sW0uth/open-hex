@@ -36,8 +36,11 @@ def filter_state_for_player(state_json: dict, player_color: str) -> dict:
     return filtered
 
 
-def public_event(event_json: dict) -> dict:
-    """The spectator's view of an event: what every seat may see."""
+def public_event(event_json: dict, seats: int = 0) -> dict:
+    """The spectator's view of an event: what every seat may see. With two
+    seats that includes the card a robber takes: one lost it, the other has it."""
+    if seats == 2 and event_json.get("type") == "resourceStolen":
+        return copy.deepcopy(event_json)
     return filter_event_for_player(event_json, None)
 
 

@@ -36,7 +36,6 @@
 .opts .sp {padding:0 0 8px 8px}.sp .nt {margin-left:auto;text-align:right}
 .sp .did {background:var(--pan)}
 .bl {margin-left:12px;color:var(--ink)}
-.sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ln-t {display:inline-flex;align-items:center;gap:4px}
 /* Offers */
 .mk {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;font-weight:500}

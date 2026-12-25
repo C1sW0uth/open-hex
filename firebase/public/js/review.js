@@ -306,13 +306,13 @@ const Review = {
 
   /* The position in words and data, for an engine or an AI agent */
   brief() {
-    const x = this.steps[this.k], info = match.info, s = this.before(), nm = (c) => match.names[c].name, w = [], evs = match.events, url = `https://openhex.io${gameUrl(info.id)}`, c = x.player, plain3 = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content.textContent; };
+    const x = this.steps[this.k], info = match.info, s = this.before(), left = devStock(s), nm = (c) => match.names[c].name, w = [], evs = match.events, url = `https://openhex.io${gameUrl(info.id)}`, c = x.player, plain3 = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content.textContent; };
     const cards = (p) => `${spoken(Object.fromEntries(RES.map((r) => [r, p.hand[r] || 0])))}${p.unknown ? `, ${p.unknown} unknown` : ""}`;
     w.push(`# OpenHex position for analysis`, ``, `Match: ${url}#step-${this.k + 1}`, `Every move as JSON: https://openhex.io/api/games/${info.id}/replay (this decision is at events[${x.from}], positions count from 0)`,
       `Game: ${NAME[info.mode] || info.mode}, first to ${info.goal} points. Seats in order: ${info.order.map((q) => `${nm(q)} (${q})`).join(", ")}`,
       `Seen: ${this.view ? `only what ${nm(this.view)} (${this.view}) could know` : "everything, including cards other bots could not see"}`, ``,
       `## The decision`, `${x.turn ? `Turn ${x.turn}` : "Setup"}. ${nm(c)} (${c}) to decide.${x.rolled && s.dice ? ` Dice this turn: ${s.dice.join(" + ")}.` : ""}`, ``, `| Bot | Points | Cards | Development cards | Knights | Longest run of roads |`, `|---|---|---|---|---|---|`,
-      ...info.order.map((q) => { const p = s.players[q]; return `| ${nm(q)} (${q}) | ${p.vp + p.hiddenVp}${p.longestRoad ? ", longest road" : ""}${p.largestArmy ? ", largest army" : ""} | ${cards(p)} | ${Object.entries(p.dev).filter(([, n]) => n).map(([d, n]) => `${n} ${DEV[d]}`).join(", ") || "none"}${p.devUnknown ? `, ${p.devUnknown} hidden` : ""} | ${p.knights} | ${p.road} |`; }), ``);
+      ...info.order.map((q) => { const p = s.players[q]; return `| ${nm(q)} (${q}) | ${p.vp + p.hiddenVp}${p.longestRoad ? ", longest road" : ""}${p.largestArmy ? ", largest army" : ""} | ${cards(p)} | ${Object.entries(p.dev).filter(([, n]) => n).map(([d, n]) => `${n} ${DEV[d]}`).join(", ") || "none"}${p.devUnknown ? `, ${p.devUnknown} hidden` : ""} | ${p.knights} | ${p.road} |`; }), ``, `Development cards: ${left.deck} left to buy. Not shown yet${left.hidden ? " (in the deck or face down)" : ""}: ${Object.entries(left.by).map(([d, n]) => `${n} ${DEV[d]}`).join(", ")}`, ``);
     if (!this.hides(s, x) && x.kind !== "roll") {
       this.decision(s, x);
       const say = (q) => (q.a ? `edge ${vkey(q.a)} to ${vkey(q.b)}` : q.hit ? `tile ${q.k} (${q.res || "desert"}${q.n ? ` ${q.n}` : ""}; blocks ${Object.entries(q.hit).map(([h, n]) => `${nm(h)} ${n * q.pips}/36`).join(", ") || "nobody"})` : `corner ${q.k} (${q.land.map((t) => `${t.res} ${t.n}`).join(", ")}; ${q.pips}/36${q.port ? `; ${q.port.rate}:1 ${q.port.resource || "any"} port` : ""})`);

@@ -160,10 +160,14 @@ class Match {
       if (!this.info.live) this.pause();
       return;
     }
-    let ev;
-    do { ev = this.events[++this.pos]; applyEvent(this.state, ev); } while (!PACE[ev.type] && this.pos < this.events.length - 1);
+    let ev, talk = -1;
+    do {
+      ev = this.seen(this.events[++this.pos]); applyEvent(this.state, ev);
+      if (TALK.test(ev.type)) { if (talk < 0) talk = this.pos; if (!TALK.test(this.events[this.pos + 1]?.type)) break; }
+    } while (!PACE[ev.type] && this.pos < this.events.length - 1);
     // A live match that has run ahead is caught up with, not left behind
     this.rate = this.info.live ? Math.max(1, (this.events.length - 1 - this.pos) / 30) : this.speed;
+    if (talk >= 0) { this.timer = setTimeout(() => this.tick(), this.haggle(talk) / this.rate); return; }
     const idle = ev.type === "resourcesProduced" && !Object.values(ev.production || {}).some((r) => list(r).length);
     this.show(ev);
     this.timer = setTimeout(() => this.tick(), (idle ? 300 : PACE[ev.type] || 0) / this.rate);
@@ -172,18 +176,21 @@ class Match {
   seek(to) {
     to = Math.min(this.events.length - 1, Math.max(0, to)); // -1 while a new match has no moves yet
     if (to < this.pos) { this.state = newState(this.info.order, this.info.board); this.pos = -1; }
-    while (this.pos < to) applyEvent(this.state, this.events[++this.pos]);
+    while (this.pos < to) applyEvent(this.state, this.seen(this.events[++this.pos]));
     this.calm(); this.jumping = true;
     $("winner")?.remove();
     $("log").innerHTML = "";
-    for (const e of this.events.slice(Math.max(0, to - 60), to + 1)) this.say(e, true);
+    // The last moves worth a line: a long haggle is one
+    let from = to;
+    for (let n = 0; from > 0 && n < 60; n++) from = TALK.test(this.events[from].type) ? Math.max(0, talkFrom(this.events, from) - 1) : from - 1;
+    for (let i = Math.max(0, from); i <= to; i++) if (!TALK.test(this.events[i].type) || i === to || !TALK.test(this.events[i + 1].type)) this.say(this.seen(this.events[i]), true, i);
     this.settle(); this.restDice();
     $("log").scrollTop = $("log").scrollHeight;
     if (this.state.winner) this.crown();
     this.jumping = false;
   }
   // Drop whatever is in the air
-  calm() { this.wave++; this.owed = {}; this.air.replaceChildren(); Sound.hush(); }
+  calm() { this.wave++; this.owed = {}; this.answers(); this.air.replaceChildren(); Sound.hush(); }
   settle() { this.board.render(this.state); this.drawPlayers(); this.cursor(); this.status(); }
 
   turn(dir) {
@@ -200,7 +207,7 @@ class Match {
 
   async show(ev) {
     const wave = ++this.wave, seen = this.inView(), run = this.run;
-    this.owed = {};
+    this.owed = {}; this.answers();
     this.cursor(); this.status();
     if (this.rate > 4.5 || REDUCED || !seen) {
       // At full speed only what matters is heard
@@ -217,15 +224,70 @@ class Match {
     if (ev.type === "gameWon" && run === this.run) { this.crown(true); document.dispatchEvent(new CustomEvent("finished")); }
   }
 
+  /* ---- Haggling ----
+     Offers are read out one at a time above the board, with every bot's answer beside its name. The log keeps them as one line.
+     from: the first move not shown yet. Returns how long it takes, at normal speed */
+  haggle(from) {
+    const all = folded(offersOf(this.events, talkFrom(this.events, from), this.pos)).filter((o) => o.last >= from), wave = ++this.wave, run = this.run;
+    this.owed = {}; this.cursor(); this.status(); this.drawTurn();
+    this.say(this.events[this.pos], false, this.pos);
+    if (!all.length || this.rate > 4.5 || !this.inView()) { this.settle(); return 0; }
+    // A long haggle shows the offers somebody took, and the first few of the rest
+    const wanted = all.filter((o) => Object.values(o.said).includes(true)), some = new Set([...wanted, ...all].slice(0, 6)), show = all.filter((o) => some.has(o));
+    const each = Math.max(700, 1500 - show.length * 150);
+    (async () => {
+      this.drawPlayers();
+      for (const o of show) {
+        if (wave !== this.wave || run !== this.run) return;
+        this.offer(o, true);
+        await wait(each / this.rate);
+        if (!this.playing) return; // paused: the offer on screen stays there to be read
+      }
+    })();
+    return show.length * each;
+  }
+  offerSays(o) { return `${this.name(o.by)} ${o.counter != null ? "counters with" : "offers"} ${cards(o.give)} for ${cards(o.want)}`; }
+  offer(o, fresh) {
+    const now = $("now"), again = this.asked === o.id, move = fresh && !REDUCED; // live, the answers follow the offer they are to
+    now.innerHTML = `<span>${this.offerSays(o)}</span><span class="ans" aria-hidden="true">${Object.entries(o.said).map(([c, yes]) => `<span class="who ${yes ? "yes" : ""}" style="--c:${pcol(c)}">${yes ? "Yes" : "No"}</span>`).join("")}</span>`;
+    if (move && !again) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
+    this.answers(o, move);
+    if (!fresh) return;
+    if (!again) this.sound("slide", { gain: .4 });
+    if (Object.values(o.said).includes(true)) this.note(2, { after: 260, gain: .3 });
+  }
+  // Yes or no beside each name. Without an offer they all go
+  answers(o, move) {
+    for (const el of document.querySelectorAll("#players .t-said")) el.remove();
+    this.asked = o ? o.id : null;
+    if (!o) return;
+    Object.entries(o.said).forEach(([c, yes], i) => {
+      const el = document.createElement("span");
+      el.className = `t-said ${yes ? "yes" : ""}`; el.textContent = yes ? "\u2713 Yes" : "\u2715 No";
+      this.row(c)?.querySelector(".tags").append(el);
+      if (move) el.animate([{ scale: .6, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 160, delay: (220 + i * 90) / this.rate, fill: "backwards", easing: "ease-out" });
+    });
+  }
+  // The whole haggle as one line that opens
+  talkLine(to) {
+    const all = offersOf(this.events, talkFrom(this.events, to), to), who = this.events.slice(0, to).findLast((e) => e.type === "diceRolled")?.player || this.state.current;
+    if (!all.length) return null;
+    const own = all.filter((o) => o.by === who), counters = all.length - own.length, rivals = this.info.order.filter((c) => !this.state.players[c].left).length - 1;
+    const over = all.every((o) => o.shut || Object.keys(o.said).length >= (o.by === who ? rivals : 1)), yes = all.some((o) => o.deal || Object.values(o.said).includes(true));
+    const says = own.length ? `made ${plural(own.length, "offer")}${counters ? `, got ${plural(counters, "counter-offer")}` : ""}` : `got ${plural(counters, "counter-offer")}`;
+    const mark = (o) => Object.entries(o.said).map(([c, y]) => `<span class="${y ? "yes" : ""}"><span class="who" style="--c:${pcol(c)}"><span class="sr">${esc(this.names[c]?.name || c)}</span></span>${y ? "yes" : "no"}</span>`).join("") || "<span>no answer</span>";
+    return { last: folded(all).at(-1), html: `<details><summary>${this.name(who)} ${says}${over && !yes ? ", no takers" : ""}</summary><ul>${folded(all).map((o) => `<li>${o.by === who ? "" : `${this.name(o.by)} `}${cards(o.give)} for ${cards(o.want)}${o.n > 1 ? ` <small>${o.n} times</small>` : ""}<p>${mark(o)}</p></li>`).join("")}</ul></details>` };
+  }
+
   act(ev, now) {
     const c = ev.player, t = 1 / this.rate, cost = COST[ev.type], bank = mid($("bank"));
     const home = () => mid(this.row(c).querySelector(".nm"));
-    const pay = (res, heard = .7) => Promise.all(list(res).map((r, i, all) => this.fly(this.card(this.sees(c) ? r : "back"), this.slot(c, this.sees(c) ? r : "back", all.slice(0, i).filter((x) => x === r).length), bank, { ms: 480, lift: 34, sm: 1.2, s1: .8, delay: i * 60, off: "slide", land: "card", loud: heard / Math.sqrt(all.length) })));
+    const pay = (res, heard = .7) => Promise.all(list(res).map((r, i, all) => this.fly(this.card(r), this.slot(c, r, all.slice(0, i).filter((x) => x === r).length), bank, { ms: 480, lift: 34, sm: 1.2, s1: .8, delay: i * 60, off: "slide", land: "card", loud: heard / Math.sqrt(all.length) })));
     // Cards on their way are owed to the hand until they land in it. Production and trades are public, so they fly face up
     const gain = (who, res, from, { delay = 0, ...o } = {}) => {
       const owed = this.owed[who] = this.owed[who] || {}, rs = list(res);
       for (const r of rs) owed[r] = (owed[r] || 0) + 1;
-      return Promise.all(rs.map((r, i) => this.fly(this.card(r), typeof from === "function" ? from(r, i) : from, () => this.slot(who, this.sees(who) ? r : "back"), { sm: 1.2, off: "slide", land: "card", bend: 1 + Math.min(i, 5) * .05, loud: 1 / Math.sqrt(rs.length), ...o, delay: delay + i * 80 })
+      return Promise.all(rs.map((r, i) => this.fly(this.card(r), typeof from === "function" ? from(r, i) : from, () => this.slot(who, r), { sm: 1.2, off: "slide", land: "card", bend: 1 + Math.min(i, 5) * .05, loud: 1 / Math.sqrt(rs.length), ...o, delay: delay + i * 80 })
         .then(() => { if (now()) { owed[r]--; this.drawHand(who, true); } })));
     };
     const place = (what, art, at, turn = 0) => this.fly(this.art(art), home(), () => this.board.page(at), { off: "lift", land: what, touch: 1, ms: 640, lift: 70, s0: .55, sm: 1.45, r0: turn - 50, r1: turn })
@@ -267,7 +329,7 @@ class Match {
         return Promise.all([off, wait(cost ? 260 * t : 0).then(() => (road ? place("road", roadArt(c), [road.x, road.y], road.turn) : place(ev.type === "cityBuilt" ? "city" : "house", building(ev.type === "cityBuilt", c), vertXY(ev.vertex))))]);
       }
       case "devCardBought": {
-        const off = pay(cost), kind = this.sees(c) && ev.card ? ev.card : "dev";
+        const off = pay(cost), kind = ev.card || "dev";
         this.owed[c] = { [ev.card || "dev"]: 1 };
         this.drawHand(c);
         return Promise.all([off, wait(380 * t).then(() => this.fly(this.card(kind), bank, () => this.slot(c, kind), { ms: 620, lift: 60, off: "slide", land: "flip" })).then(() => this.paid(c, now))]);
@@ -282,7 +344,7 @@ class Match {
         return this.reveal(c, "yearOfPlenty").then(() => { if (!now()) return; this.owed[c] = {}; return gain(c, got, bank); });
       }
       case "monopolyPlayed": {
-        const from = Object.entries(ev.collected || {}).flatMap(([who, n]) => Array.from({ length: n }, (_, i) => this.slot(who, this.sees(who) ? ev.resource : "back", i)));
+        const from = Object.entries(ev.collected || {}).flatMap(([who, n]) => Array.from({ length: n }, (_, i) => this.slot(who, ev.resource, i)));
         this.owed[c] = { [ev.resource]: from.length };
         return this.reveal(c, "monopoly").then(() => {
           if (!now()) return;
@@ -293,10 +355,10 @@ class Match {
         });
       }
       case "resourceStolen": {
-        const open = ev.resource && (!this.seat || this.seat === c || this.seat === ev.target), r = open ? ev.resource : "back", from = this.slot(ev.target, this.sees(ev.target) ? r : "back");
-        this.owed[c] = { [ev.resource || "back"]: 1 };
+        const r = ev.resource || "back", from = this.slot(ev.target, r);
+        this.owed[c] = { [r]: 1 };
         this.drawHand(ev.target); this.drawHand(c);
-        return this.fly(this.card(r), from, () => this.slot(c, this.sees(c) ? r : "back"), { ms: 820, lift: 46, sm: 1.5, off: "steal", land: "card" }).then(() => this.paid(c, now));
+        return this.fly(this.card(r), from, () => this.slot(c, r), { ms: 820, lift: 46, sm: 1.5, off: "steal", land: "card" }).then(() => this.paid(c, now));
       }
       case "resourcesDiscarded": { const off = pay(ev.resources, 0); this.sound("discard", { x: side(home()[0]) }); this.drawHand(c); return off; }
       case "bankTradeExecuted": {
@@ -306,7 +368,7 @@ class Match {
         return Promise.all([off, go]);
       }
       case "tradeExecuted": {
-        const spots = (who, res) => list(res).map((r, i) => this.slot(who, this.sees(who) ? r : "back", i)), out = spots(c, ev.offering), back = spots(ev.partner, ev.requesting);
+        const spots = (who, res) => list(res).map((r, i) => this.slot(who, r, i)), out = spots(c, ev.offering), back = spots(ev.partner, ev.requesting);
         const go = [gain(ev.partner, ev.offering, (r, i) => out[i], { ms: 760 }), gain(c, ev.requesting, (r, i) => back[i], { ms: 760 })];
         this.drawHand(c); this.drawHand(ev.partner);
         this.note(2, { after: 700, gain: .4 }); this.note(4, { after: 790, gain: .4 }); // a deal, agreed
@@ -365,7 +427,7 @@ class Match {
   }
   // A development card is played: it comes up to the middle of the board to be read
   reveal(color, kind) {
-    const z = zoom(), e = this.card(kind), at = this.board.page([0, -10]), from = this.slot(color, this.sees(color) && this.held(color, kind) ? kind : "dev");
+    const z = zoom(), e = this.card(kind), at = this.board.page([0, -10]), from = this.slot(color, this.held(color, kind) ? kind : "dev");
     this.drawHand(color);
     e.classList.add("big", "fly"); e.insertAdjacentHTML("beforeend", `<b>${DEV[kind]}</b>`);
     this.air.append(e);
@@ -412,13 +474,14 @@ class Match {
 
   /* ---- Words ---- */
   name(c) { return `<span class="who" style="--c:${pcol(c)}">${esc(this.names[c]?.name || c)}</span>`; }
-  say(ev, quiet) {
-    if (ev.type === "resourceStolen" && this.seat && this.seat !== ev.player && this.seat !== ev.target) ev = { ...ev, resource: null };
-    const log = $("log"), li = document.createElement("li"), html = tell(ev, (c) => this.name(c)), now = $("now");
+  say(ev, quiet, at) {
+    const talk = TALK.test(ev.type) && this.talkLine(at), log = $("log"), html = talk ? talk.html : tell(ev, (c) => this.name(c)), now = $("now");
     if (!html) return;
+    const start = talk ? String(talkFrom(this.events, at)) : "", same = talk && log.lastElementChild?.dataset.talk === start && log.lastElementChild, li = same || document.createElement("li"), open = same && same.firstChild.open;
     li.innerHTML = html;
-    now.innerHTML = `<span>${html}</span>`;
-    if (!quiet && !REDUCED && this.rate < 5) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+    if (talk) { li.dataset.talk = start; li.firstChild.open = open; if (quiet) this.offer(talk.last); if (same) return; }
+    else now.innerHTML = `<span>${html}</span>`;
+    if (!talk && !quiet && !REDUCED && this.rate < 5) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
     if (BIG.test(ev.type)) li.classList.add("big");
     if (!quiet) li.classList.add("new");
     const follow = !quiet && log.scrollHeight - log.scrollTop - log.clientHeight <= 4;
@@ -430,8 +493,8 @@ class Match {
   /* ---- Players and their cards ---- */
   row(c) { return document.querySelector(`#players [data-c="${c}"]`); }
   handOf(c) { return this.seat === c ? $("tray").querySelector(".hand") : this.row(c).querySelector(".hand"); }
-  // Spectators see every hand. From a bot's seat, only its own
-  sees(c) { return !this.seat || this.seat === c; }
+  // A move as it looks from the chosen seat. Hands stay open: all but some steals can be counted by anyone, and in 1v1 every card can
+  seen(ev) { return this.seat ? asSeen(ev, this.seat) : ev; }
   // Page position of a card in a hand, or of where it would go
   slot(c, kind, i = 0) {
     const h = this.handOf(c), same = [...h.children].filter((x) => x.dataset.r === kind), el = same[same.length - 1 - i] || same[0];
@@ -441,15 +504,10 @@ class Match {
   }
   holding(c) {
     const p = this.state.players[c], o = this.owed[c] || {}, out = [], devs = Object.keys(DEV), add = (kind, n) => { for (let i = 0; i < n; i++) out.push(kind); };
-    if (this.sees(c)) {
-      for (const r of RES) add(r, (p.hand[r] || 0) - (o[r] || 0));
-      add("back", p.unknown - (o.back || 0));
-      for (const d of devs) add(d, (p.dev[d] || 0) - (o[d] || 0));
-      add("dev", p.devUnknown - (o.dev || 0));
-    } else {
-      const due = (ks) => ks.reduce((s, k) => s + (o[k] || 0), 0);
-      add("back", handSize(p) - due([...RES, "back"])); add("dev", devSize(p) - due([...devs, "dev"]));
-    }
+    for (const r of RES) add(r, (p.hand[r] || 0) - (o[r] || 0));
+    add("back", p.unknown - (o.back || 0));
+    for (const d of devs) add(d, (p.dev[d] || 0) - (o[d] || 0));
+    add("dev", p.devUnknown - (o.dev || 0));
     return out;
   }
   drawHand(c, landed) {
@@ -493,12 +551,14 @@ class Match {
   }
   sit(c) {
     this.seat = this.seat === c ? null : c;
-    this.calm();
     for (const h of document.querySelectorAll("#players .hand,#tray .hand")) h.replaceChildren();
     $("tray").hidden = !this.seat;
     $("seated").innerHTML = this.seat ? `Watching as ${this.name(c)}` : "";
     for (const b of document.querySelectorAll("#players [data-seat]")) b.setAttribute("aria-pressed", b.dataset.seat === this.seat);
-    this.settle();
+    // Everything so far, over again through these eyes
+    const at = this.pos;
+    if (at < 0) return this.settle();
+    this.pos = Infinity; this.seek(at);
   }
 
   drawTurn() {
@@ -509,7 +569,7 @@ class Match {
   drawScores() {
     const s = this.state;
     for (const c of s.order) {
-      const p = s.players[c], el = this.row(c), b = el.querySelector(".vp b"), v = p.vp + (this.sees(c) ? p.hiddenVp : 0), was = b.textContent;
+      const p = s.players[c], el = this.row(c), b = el.querySelector(".vp b"), v = p.vp + p.hiddenVp, was = b.textContent;
       if (was !== String(v)) {
         b.textContent = v;
         if (was !== "" && !REDUCED) {
@@ -539,15 +599,22 @@ class Match {
     this.drawRows();
   }
   drawBank() {
-    const { counts, left } = this.bankStock();
-    const bank = $("bank");
-    bank.replaceChildren(...[...RES, "dev"].map((r, i) => {
-      const card = this.card(r), badge = document.createElement("b");
-      badge.textContent = r === "dev" ? left : counts?.[i] ?? "?";
-      card.append(badge);
-      return card;
-    }));
-    bank.setAttribute("aria-label", "Bank. " + RES.map((r, i) => r + " " + (counts?.[i] ?? "unknown")).join(", ") + ", development cards " + left);
+    const { counts, by, hidden, deck } = this.bankStock(), bank = $("bank"), kinds = Object.keys(DEV), now = JSON.stringify([counts, by, hidden, deck]);
+    if (bank.dataset.now === now) return; // what is pointed at stays
+    bank.dataset.now = now;
+    const row = (name, sub, kinds, n) => {
+      const el = document.createElement("div"), head = document.createElement("span");
+      head.innerHTML = `${name}<small>${sub}</small>`;
+      el.append(head, ...kinds.map((r, i) => {
+        const card = this.card(r), badge = document.createElement("b");
+        card.dataset.k = r; badge.textContent = n(r, i) ?? "?"; card.classList.toggle("out", n(r, i) === 0);
+        card.append(badge);
+        return card;
+      }));
+      return el;
+    };
+    bank.replaceChildren(row("Bank", "cards", RES, (r, i) => counts?.[i]), row("Dev cards", hidden ? `${deck} + ${hidden} hidden` : `${deck} left`, kinds, (d) => by[d]));
+    bank.setAttribute("aria-label", `Bank. ${RES.map((r, i) => `${r} ${counts?.[i] ?? "unknown"}`).join(", ")}. Development cards left: ${kinds.map((d) => `${DEV[d].toLowerCase()} ${by[d]}`).join(", ")}. ${deck} in the deck${hidden ? `, ${hidden} face down in hands` : ""}`);
   }
   drawPlayers() { this.drawBank(); this.drawScores(); this.drawHands(); this.drawTurn(); }
 
@@ -723,13 +790,17 @@ class Match {
     return `${who}<p>${b.city ? "City, 2 cards each time" : "Settlement, 1 card each time"}</p><p class="row">${ts.map((t) => `<span>${small(TERRAIN[t.terrain])} on <b>${t.number}</b></span>`).join("")}</p>`;
   }
   bankStock() {
-    const all = Object.values(this.state.players), sure = !this.seat && all.every((p) => !p.unknown), bought = this.events.slice(0, this.pos + 1).filter((e) => e.type === "devCardBought").length;
+    const all = Object.values(this.state.players), sure = all.every((p) => !p.unknown);
     const counts = sure ? RES.map(r => 19 - all.reduce((n, p) => n + (p.hand[r] || 0), 0)) : null;
-    return { counts, left: 25 - bought, total: 95 - all.reduce((n, p) => n + handSize(p), 0) };
+    return { ...devStock(this.state), counts, total: 95 - all.reduce((n, p) => n + handSize(p), 0) };
   }
-  onBank() {
-    const { counts, left, total } = this.bankStock();
-    return `<b>The bank</b>${counts ? `<p class="row">${RES.map((r,i) => `<span>${small(r)} <b>${counts[i]}</b></span>`).join("")}</p>` : `<p>${total} resource cards</p>`}<p>${plural(left, "development card")} left</p>`;
+  onBank(el) {
+    const { counts, total, by, hidden, deck } = this.bankStock(), s = this.state, d = el.dataset.k;
+    if (DEV[d]) {
+      const used = s.order.filter((c) => s.players[c].played[d]).map((c) => `<p>${this.name(c)} played ${s.players[c].played[d]}</p>`).join(""), held = s.order.filter((c) => s.players[c].dev[d]).map((c) => `<p>${this.name(c)} holds ${s.players[c].dev[d]}</p>`).join("");
+      return `<b>${DEV[d]}: ${by[d]} of ${DECK[d]} left</b><p class="dimt">${!by[d] ? "None left to buy" : hidden ? "In the deck, or face down in a hand" : `The next card bought is one ${Math.round(by[d] / deck * 100)}% of the time`}</p>${used}${held}`;
+    }
+    return `<b>The bank</b>${counts ? `<p class="row">${RES.map((r,i) => `<span>${small(r)} <b>${counts[i]}</b></span>`).join("")}</p>` : `<p>${total} resource cards</p>`}<p>${plural(deck, "development card")} left to buy</p>`;
   }
 }
 
@@ -740,7 +811,8 @@ const match = new Match();
 hint("#board .tile", (el) => match.onTile(el), 90);
 hint("#board .ship", (el) => match.onPort(el));
 hint("#board .pc", (el) => match.onPiece(el));
-hint("#bank", () => match.onBank());
+hint("#bank .rc", (el) => match.onBank(el));
+hint("#bank", (el) => match.onBank(el));
 hint(".hand .rc", ({ dataset: { r } }) => (r === "back" || r === "dev" ? `<b>${r === "dev" ? "Development card" : "Face-down card"}</b><p>${match.seat ? "Can't be seen from this seat" : "Hidden while the match is live"}</p>` : `<b class="cap1">${DEV[r] || r}</b>`), 120);
 hint(".seat", (el) => (el.getAttribute("aria-pressed") === "true" ? "Show every hand again" : "Watch from this seat"), 200);
 // Once someone takes the controls, the page stops choosing matches for them

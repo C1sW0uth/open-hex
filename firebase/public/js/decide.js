@@ -133,25 +133,8 @@ function stepsOf(info, events) {
   return out.map((x, k) => ({ ...x, k }));
 }
 
-/* Every offer made in a stretch of moves, with the answers it got */
-function offersOf(events, from, to) {
-  const out = [], by = new Map();
-  for (let i = from; i <= to; i++) {
-    const e = events[i], o = by.get(e.tradeId);
-    if (e.type === "tradeProposed") { const x = { i, id: e.tradeId, by: e.player, give: e.offering, want: e.requesting, counter: e.counterTo ?? null, said: {}, deal: null }; by.set(e.tradeId, x); out.push(x); }
-    else if (o && e.type === "tradeAccepted") o.said[e.player] = true;
-    else if (o && e.type === "tradeRejected") o.said[e.player] = false;
-    else if (o && e.type === "tradeExecuted") o.deal = e.partner;
-  }
-  return out;
-}
-
-/* What one bot could know: its own cards, and of the others only what was played in the open */
-const through = (events, c) => events.map((e) => {
-  if (e.type === "devCardBought" && e.player !== c && e.card) { const { card, ...rest } = e; return rest; }
-  if (e.type === "resourceStolen" && e.player !== c && e.target !== c && e.resource) { const { resource, ...rest } = e; return rest; }
-  return e;
-});
+/* A match as one bot could know it */
+const through = (events, c) => events.map((e) => asSeen(e, c));
 
 /* How bots in a similar position went on to do. Weights learned from finished matches; see oddsOf */
 function signs(s, map, goal) {
@@ -162,4 +145,4 @@ function signs(s, map, goal) {
     return [...f, ...f.map((v) => v * late)];
   });
 }
-if (typeof module !== "undefined") module.exports = { mapOf, spots, robberSpots, knightSpots, options, stepsOf, offersOf, through, signs, income, rateOf };
+if (typeof module !== "undefined") module.exports = { mapOf, spots, robberSpots, knightSpots, options, stepsOf, through, signs, income, rateOf };

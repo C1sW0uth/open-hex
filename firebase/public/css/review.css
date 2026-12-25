@@ -101,7 +101,6 @@
  .rv .pan.live :is(.water,.dock,.side),.rv #rv-now,.rv.off-open #rv-now,.rv #rv-line {grid-column:1;grid-row:auto}
  .rv #rv-now {order:2}.rv .dock {order:1}.rv #rv-line {order:3}.rv .pan.live .side {order:4}
  .rv-b {flex:none;max-height:520px;min-height:0}
- .rv #players {display:block}
  #rv-top .seg {flex-wrap:wrap}
  #rv-pos {margin-left:0;width:100%}
 }

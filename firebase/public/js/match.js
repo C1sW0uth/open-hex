@@ -245,7 +245,7 @@ class Match {
   offerSays(o) { return `${this.name(o.by)} ${o.counter != null ? "counters with" : "offers"} ${cards(o.give)} for ${cards(o.want)}`; }
   offer(o, fresh) {
     const now = $("now"), again = this.asked === o.id, move = fresh && !REDUCED; // live, the answers follow the offer they are to
-    now.innerHTML = `<span>${this.offerSays(o)}</span><span class="ans" aria-hidden="true">${Object.entries(o.said).map(([c, yes]) => `<span class="who ${yes ? "yes" : ""}" style="--c:${pcol(c)}">${yes ? "Yes" : "No"}</span>`).join("")}</span>`;
+    now.innerHTML = `<span>${this.offerSays(o)}</span>`;
     if (move && !again) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
     this.answers(o, move);
     if (!fresh) return;
@@ -476,7 +476,7 @@ class Match {
     const start = talk ? String(talkFrom(this.events, at)) : "", same = talk && log.lastElementChild?.dataset.talk === start && log.lastElementChild, li = same || document.createElement("li"), open = same && same.firstChild.open;
     li.innerHTML = html;
     if (talk) { li.dataset.talk = start; li.firstChild.open = open; if (quiet) this.offer(talk.last); if (same) return; }
-    else now.innerHTML = `<span>${html}</span>`;
+    else { if (quiet) this.answers(); now.innerHTML = `<span>${html}</span>`; }
     if (!talk && !quiet && !REDUCED && this.rate < 5) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
     if (BIG.test(ev.type)) li.classList.add("big");
     if (!quiet) li.classList.add("new");
@@ -488,7 +488,8 @@ class Match {
 
   /* ---- Players and their cards ---- */
   row(c) { return document.querySelector(`#players [data-c="${c}"]`); }
-  handOf(c) { return this.seat === c ? $("tray").querySelector(".hand") : this.row(c).querySelector(".hand"); }
+  // A phone has no tray: the seat's own hand is on the same screen
+  handOf(c) { return this.seat === c && $("tray").offsetParent ? $("tray").querySelector(".hand") : this.row(c).querySelector(".hand"); }
   // A move as it looks from the chosen seat. Hands stay open: all but some steals can be counted by anyone, and in 1v1 every card can
   seen(ev) { return this.seat ? asSeen(ev, this.seat) : ev; }
   // Page position of a card in a hand, or of where it would go
@@ -507,7 +508,7 @@ class Match {
     return out;
   }
   drawHand(c, landed) {
-    const el = this.handOf(c), hand = this.holding(c), w = this.seat === c ? 46 : 31, seen = {}, isDev = (k) => k === "dev" || !!DEV[k];
+    const el = this.handOf(c), hand = this.holding(c), w = parseFloat(getComputedStyle(el).getPropertyValue("--cw")) || 31, seen = {}, isDev = (k) => k === "dev" || !!DEV[k];
     // Same cards overlap, different ones sit apart; a big hand closes up until it fits
     let x = 0;
     const xs = hand.map((k, i) => { if (i) x += k === hand[i - 1] ? w * .42 : w + (isDev(k) && !isDev(hand[i - 1]) ? 12 : 4); return x; });
@@ -562,7 +563,7 @@ class Match {
   drawTurn() {
     const s = this.state, el = this.row(s.current);
     for (const p of document.querySelectorAll("#players .pl")) p.classList.toggle("turn", p === el && !s.winner);
-    if (el) $("players").querySelector(".mark").style.cssText = `height:${el.offsetHeight}px;transform:translateY(${el.offsetTop}px);--c:${pcol(s.current)}`;
+    if (el) $("players").querySelector(".mark").style.cssText = `height:${el.offsetHeight}px;width:${el.offsetWidth}px;transform:translate(${el.offsetLeft}px,${el.offsetTop}px);--c:${pcol(s.current)}`;
   }
   drawScores() {
     const s = this.state;

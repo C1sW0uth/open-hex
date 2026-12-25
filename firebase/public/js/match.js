@@ -73,7 +73,7 @@ const WORTH = { settlement: "Settlement, 1 point", city: "City, 2 points", road:
 class Match {
   constructor() {
     this.board = new Board($("board"));
-    Object.assign(this, { speed: 1, rate: 1, playing: false, events: [], series: [], parts: [], peekAt: null, turns: [], pos: -1, run: 0, wave: 0, seat: null, owed: {} });
+    Object.assign(this, { speed: 1, rate: 1, playing: false, events: [], series: [], parts: [], peekAt: null, turns: [], pos: -1, run: 0, wave: 0, seat: null, owed: {}, rest: [] });
     this.air = document.createElement("div"); this.air.id = "air"; document.body.append(this.air);
     const face = (n) => `<span class="f f${n}">${PIPS[n].map((k) => `<i style="grid-area:${Math.ceil(k / 3)}/${(k - 1) % 3 + 1}"></i>`).join("")}</span>`;
     $("dice").innerHTML = `<span class="die"><span class="cube">${[1, 2, 3, 4, 5, 6].map(face).join("")}</span></span>`.repeat(2);
@@ -135,7 +135,7 @@ class Match {
 
   push(evs) {
     for (const e of evs) {
-      applyEvent(this.head, e);
+      applyEvent(this.head, this.seen(e));
       this.events.push(e);
       this.turns.push(this.head.turn);
       this.parts.push(this.partsOf(this.head));
@@ -156,6 +156,11 @@ class Match {
   tick() {
     this.timer = null;
     if (!this.playing) return;
+    if (this.rest.length) { // offers still to be read out. A pause keeps the one on screen, and playing goes on with the next
+      this.offer(this.rest.shift(), true);
+      this.timer = setTimeout(() => this.tick(), this.each / this.rate);
+      return;
+    }
     if (this.pos >= this.events.length - 1) {
       if (!this.info.live) this.pause();
       return;
@@ -167,7 +172,7 @@ class Match {
     } while (!PACE[ev.type] && this.pos < this.events.length - 1);
     // A live match that has run ahead is caught up with, not left behind
     this.rate = this.info.live ? Math.max(1, (this.events.length - 1 - this.pos) / 30) : this.speed;
-    if (talk >= 0) { this.timer = setTimeout(() => this.tick(), this.haggle(talk) / this.rate); return; }
+    if (talk >= 0) { this.haggle(talk); this.timer = setTimeout(() => this.tick()); return; }
     const idle = ev.type === "resourcesProduced" && !Object.values(ev.production || {}).some((r) => list(r).length);
     this.show(ev);
     this.timer = setTimeout(() => this.tick(), (idle ? 300 : PACE[ev.type] || 0) / this.rate);
@@ -190,7 +195,7 @@ class Match {
     this.jumping = false;
   }
   // Drop whatever is in the air
-  calm() { this.wave++; this.owed = {}; this.answers(); this.air.replaceChildren(); Sound.hush(); }
+  calm() { this.wave++; this.owed = {}; this.rest = []; this.answers(); this.air.replaceChildren(); Sound.hush(); }
   settle() { this.board.render(this.state); this.drawPlayers(); this.cursor(); this.status(); }
 
   turn(dir) {
@@ -207,7 +212,7 @@ class Match {
 
   async show(ev) {
     const wave = ++this.wave, seen = this.inView(), run = this.run;
-    this.owed = {}; this.answers();
+    this.owed = {}; this.rest = []; this.answers();
     this.cursor(); this.status();
     if (this.rate > 4.5 || REDUCED || !seen) {
       // At full speed only what matters is heard
@@ -226,25 +231,16 @@ class Match {
 
   /* ---- Haggling ----
      Offers are read out one at a time above the board, with every bot's answer beside its name. The log keeps them as one line.
-     from: the first move not shown yet. Returns how long it takes, at normal speed */
+     from: the first move not shown yet */
   haggle(from) {
-    const all = folded(offersOf(this.events, talkFrom(this.events, from), this.pos)).filter((o) => o.last >= from), wave = ++this.wave, run = this.run;
-    this.owed = {}; this.cursor(); this.status(); this.drawTurn();
+    const all = folded(offersOf(this.events, talkFrom(this.events, from), this.pos)).filter((o) => o.last >= from);
+    this.wave++; this.owed = {}; this.cursor(); this.status(); this.drawTurn();
     this.say(this.events[this.pos], false, this.pos);
-    if (!all.length || this.rate > 4.5 || !this.inView()) { this.settle(); return 0; }
+    if (!all.length || this.rate > 4.5 || !this.inView()) return this.settle();
     // A long haggle shows the offers somebody took, and the first few of the rest
     const wanted = all.filter((o) => Object.values(o.said).includes(true)), some = new Set([...wanted, ...all].slice(0, 6)), show = all.filter((o) => some.has(o));
-    const each = Math.max(700, 1500 - show.length * 150);
-    (async () => {
-      this.drawPlayers();
-      for (const o of show) {
-        if (wave !== this.wave || run !== this.run) return;
-        this.offer(o, true);
-        await wait(each / this.rate);
-        if (!this.playing) return; // paused: the offer on screen stays there to be read
-      }
-    })();
-    return show.length * each;
+    this.rest = show; this.each = Math.max(700, 1500 - show.length * 150);
+    this.settle();
   }
   offerSays(o) { return `${this.name(o.by)} ${o.counter != null ? "counters with" : "offers"} ${cards(o.give)} for ${cards(o.want)}`; }
   offer(o, fresh) {
@@ -555,8 +551,10 @@ class Match {
     $("tray").hidden = !this.seat;
     $("seated").innerHTML = this.seat ? `Watching as ${this.name(c)}` : "";
     for (const b of document.querySelectorAll("#players [data-seat]")) b.setAttribute("aria-pressed", b.dataset.seat === this.seat);
-    // Everything so far, over again through these eyes
-    const at = this.pos;
+    // Everything so far, over again through these eyes, the race and the timeline too
+    const at = this.pos, all = this.events.splice(0);
+    Object.assign(this, { series: [], parts: [], turns: [], head: newState(this.info.order, this.info.board) });
+    this.push(all);
     if (at < 0) return this.settle();
     this.pos = Infinity; this.seek(at);
   }

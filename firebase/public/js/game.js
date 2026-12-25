@@ -187,7 +187,8 @@ function folded(offers) {
   const by = new Map();
   for (const o of offers) {
     const k = JSON.stringify([o.by, o.counter != null, RES.map((r) => [o.give[r] || 0, o.want[r] || 0])]), was = by.get(k);
-    by.set(k, was ? { ...o, i: was.i, n: was.n + 1, said: { ...was.said, ...o.said }, deal: o.deal || was.deal } : { ...o, n: 1 });
+    by.delete(k); // the latest offer comes last
+    by.set(k, { ...o, n: (was?.n || 0) + 1 });
   }
   return [...by.values()];
 }

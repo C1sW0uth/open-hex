@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -22,12 +23,14 @@ from openhex.json_codec import (
 )
 
 from services.game_manager import (
-    process_action, check_timeouts, create_game, _now_iso, load_state_json, event_docs, replay_json,
+    process_action, check_timeouts, create_game, _now_iso, load_state, event_docs, replay_json,
 )
-from services.hidden_info import filter_state_for_player, filter_event_for_player
+from services.hidden_info import event_for_bot, filter_state_for_player
 from services.matchmaker import run_matchmaking
-from services import rankings
-from config import INITIAL_ELO, GCS_REPLAY_BUCKET, MODES, RENAME_COOLDOWN_SECONDS
+from services import asking, bot_stream, rankings
+from config import (
+    API_KEY_CACHE_SECONDS, INITIAL_ELO, GCS_REPLAY_BUCKET, MODES, RENAME_COOLDOWN_SECONDS,
+)
 
 firebase_admin.initialize_app()
 
@@ -50,16 +53,29 @@ def _api_key() -> str | None:
     return parts[1]
 
 
+# API keys this instance has looked up: key -> (when to look again, its document).
+# A bot sends its key with every request, several a second in a game, and the
+# document hardly changes once the bot is registered (only `listenedAt`, below).
+# Unknown keys are not kept, so a new bot's key works at once; a key deleted by
+# hand can work for API_KEY_CACHE_SECONDS more.
+_known_keys: dict[str, tuple[float, dict]] = {}
+
+
 def _get_current_bot():
     """Extract bot info from Authorization: Bearer <api_key> header."""
     api_key = _api_key()
     if api_key is None:
         return None, (jsonify({"detail": "Invalid authorization header"}), 401)
-    db = _get_db()
-    doc = db.collection("apiKeys").document(api_key).get()
-    if not doc.exists:
-        return None, (jsonify({"detail": "Invalid API key"}), 401)
-    return doc.to_dict(), None
+    now = time.monotonic()
+    look_again, bot = _known_keys.get(api_key, (0.0, None))
+    if bot is None or now >= look_again:
+        doc = _get_db().collection("apiKeys").document(api_key).get()
+        if not doc.exists:
+            _known_keys.pop(api_key, None)
+            return None, (jsonify({"detail": "Invalid API key"}), 401)
+        bot = doc.to_dict()
+        _known_keys[api_key] = (now + API_KEY_CACHE_SECONDS, bot)
+    return dict(bot), None
 
 
 def require_auth(f):
@@ -68,6 +84,11 @@ def require_auth(f):
         bot, err = _get_current_bot()
         if err:
             return err
+        wait = asking.ask(bot["botId"]) if request.method == "GET" else 0
+        if wait:
+            resp = jsonify({"detail": f"Asked too often: {asking.RULE}. Listen to your game instead: {asking.GUIDE}"})
+            resp.headers["Retry-After"] = str(wait)
+            return resp, 429
         return f(bot, *args, **kwargs)
     return wrapper
 
@@ -281,6 +302,39 @@ def get_head_to_head(bot_id):
 
 
 # ---------------------------------------------------------------------------
+# The event stream
+# ---------------------------------------------------------------------------
+
+@app.route("/api/stream", methods=["POST"])
+@require_auth
+def open_stream(bot):
+    """The address this bot listens to for its games, good for an hour
+    (services/bot_stream.py)."""
+    if not bot_stream.enabled():
+        return jsonify({"detail": "This server has no event stream"}), 501
+    answer = bot_stream.sign_in(bot["botId"])
+    _note_listening(bot)
+    return jsonify(answer)
+
+
+def _note_listening(bot: dict) -> None:
+    """Keep when a bot last signed in to its stream: with its key, for what its
+    answers say, and on the bot, for its page."""
+    at = asking.listened(bot)
+    if at is None:
+        return
+    key, db = _api_key(), _get_db()
+    try:   # the key last: until it has the time, the next sign-in tries again
+        db.collection("bots").document(bot["botId"]).update({"listenedAt": at})
+        db.collection("apiKeys").document(key).update({"listenedAt": at})
+    except Exception as e:   # the bot has its address all the same
+        print(f"Failed to note that bot {bot['botId']} listens: {e!r}")
+        return
+    if key in _known_keys:
+        _known_keys[key] = (_known_keys[key][0], {**bot, "listenedAt": at})
+
+
+# ---------------------------------------------------------------------------
 # Queue endpoints
 # ---------------------------------------------------------------------------
 
@@ -320,7 +374,7 @@ def join_queue(bot):
         "joinedAt": _now_iso(),
     })
 
-    return jsonify({"queued": True, "mode": mode})
+    return jsonify({"queued": True, "mode": mode, **asking.notice(bot)})
 
 
 @app.route("/api/queue/leave", methods=["POST"])
@@ -425,8 +479,8 @@ def get_game_state(bot, game_id):
     if bot_color is None:
         return jsonify({"detail": "You are not in this game"}), 403
 
-    state_json = json.loads(load_state_json(game_id, game, db))
-    filtered = filter_state_for_player(state_json, bot_color)
+    state_text, seq = load_state(game_id, game, db)
+    filtered = filter_state_for_player(json.loads(state_text), bot_color)
 
     # Strip static board data after setup phase
     strip_static_board(filtered)
@@ -442,7 +496,9 @@ def get_game_state(bot, game_id):
     return jsonify({
         "game": _build_game_info(game_id, game),
         "state": filtered,
+        "seq": seq,   # of the last event in this state
         "your_color": bot_color,
+        **asking.notice(bot),
     })
 
 
@@ -511,14 +567,10 @@ def get_game_events(bot, game_id):
     coord_fmt = bot.get("coordinateFormat", "coordinates")
     entries = []
     for edata in event_docs(game_id, game, after=after, db=db):
-        event = json.loads(edata["eventJson"])
-        filtered = filter_event_for_player(event, bot_color)
-        if coord_fmt == "indices":
-            convert_event_to_indices(filtered)
-        convert_event_field_names(filtered)
-        entries.append({"seq": edata["seq"], "event": filtered})
+        event = event_for_bot(json.loads(edata["eventJson"]), bot_color, coord_fmt)
+        entries.append({"seq": edata["seq"], "event": event})
 
-    return jsonify({"events": entries})
+    return jsonify({"events": entries, **asking.notice(bot)})
 
 
 @app.route("/api/games/<game_id>/actions", methods=["POST"])
@@ -532,6 +584,8 @@ def submit_action(bot, game_id):
     action_dict = normalize_action_fields(action_dict)
 
     result = process_action(game_id, bot["botId"], action_dict, duration_ms=duration_ms)
+    if result["success"]:
+        asking.moved(bot["botId"])
 
     # Convert response events
     coord_fmt = bot.get("coordinateFormat", "coordinates")

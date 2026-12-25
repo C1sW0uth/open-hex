@@ -811,7 +811,9 @@ hint("#board .ship", (el) => match.onPort(el));
 hint("#board .pc", (el) => match.onPiece(el));
 hint("#bank .rc", (el) => match.onBank(el));
 hint("#bank", (el) => match.onBank(el));
-hint(".hand .rc", ({ dataset: { r } }) => (r === "back" || r === "dev" ? `<b>${r === "dev" ? "Development card" : "Face-down card"}</b><p>${match.seat ? "Can't be seen from this seat" : "Hidden while the match is live"}</p>` : `<b class="cap1">${DEV[r] || r}</b>`), 120);
+// A face-down development card is one of those nobody has shown yet, each as likely as the next
+const guess = () => { const { by, hidden, deck } = devStock(match.state); return Object.keys(DEV).filter((d) => by[d]).map((d) => `<p>${DEV[d]} ${Math.round(by[d] / (hidden + deck) * 100)}%</p>`).join(""); };
+hint(".hand .rc", ({ dataset: { r } }) => (r === "back" || r === "dev" ? `<b>${r === "dev" ? "Development card" : "Face-down card"}</b><p>${match.seat ? "Can't be seen from this seat" : "Hidden until it is played or the match ends"}</p>${r === "dev" ? `<p>What it could be:</p>${guess()}` : ""}` : `<b class="cap1">${DEV[r] || r}</b>`), 120);
 hint(".seat", (el) => (el.getAttribute("aria-pressed") === "true" ? "Show every hand again" : "Watch from this seat"), 200);
 // Once someone takes the controls, the page stops choosing matches for them
 function hold() { chosen = match.info.id; }

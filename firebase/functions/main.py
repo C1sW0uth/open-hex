@@ -12,7 +12,7 @@ from functools import wraps
 import firebase_admin
 from firebase_admin import firestore
 from firebase_functions import https_fn, scheduler_fn, options
-from flask import Flask, request, jsonify
+from flask import Flask, abort, jsonify, make_response, request
 
 from google.cloud import storage as gcs
 
@@ -27,7 +27,7 @@ from services.game_manager import (
 )
 from services.hidden_info import event_for_bot, filter_state_for_player
 from services.matchmaker import run_matchmaking
-from services import asking, bot_stream, rankings
+from services import asking, bot_stream, rankings, sending
 from config import (
     API_KEY_CACHE_SECONDS, INITIAL_ELO, GCS_REPLAY_BUCKET, MODES, RENAME_COOLDOWN_SECONDS,
 )
@@ -84,13 +84,33 @@ def require_auth(f):
         bot, err = _get_current_bot()
         if err:
             return err
-        wait = asking.ask(bot["botId"]) if request.method == "GET" else 0
+        if request.method == "GET":
+            wait = asking.ask(bot["botId"])
+            if wait:
+                return _come_back_in(wait, f"Asked too often: {asking.RULE}. Listen to your game instead: {asking.GUIDE}")
+            return f(bot, *args, **kwargs)
+        move = request.endpoint == submit_action.__name__
+        wait = (sending.moves if move else sending.other_sends).take(bot["botId"])
         if wait:
-            resp = jsonify({"detail": f"Asked too often: {asking.RULE}. Listen to your game instead: {asking.GUIDE}"})
-            resp.headers["Retry-After"] = str(wait)
-            return resp, 429
+            return _sent_too_often(wait, "refused moves" if move else "requests that aren't moves")
         return f(bot, *args, **kwargs)
     return wrapper
+
+
+def _sent_too_often(wait: int, what: str):
+    return _come_back_in(wait, f"Too many {what}: {sending.RULE}. Check the error in your last answer: {sending.GUIDE}")
+
+
+def _come_back_in(seconds: int, detail: str):
+    resp = jsonify({"detail": detail})
+    resp.headers["Retry-After"] = str(seconds)
+    return resp, 429
+
+
+def _address() -> str:
+    """Where a request without a key comes from, as Firebase Hosting says."""
+    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    return request.headers.get("Fastly-Client-IP") or forwarded or request.remote_addr or "?"
 
 
 # ---------------------------------------------------------------------------
@@ -102,12 +122,24 @@ NAME_RULE = "Name must be 3-32 characters"
 DESCRIPTION_RULE = "Description must be 280 characters or fewer"
 
 
-def _name_ok(name: str) -> bool:
-    return 3 <= len(name) <= 32
+def _body() -> dict:
+    """The JSON object sent; anything else ends the request with a 400 that says so."""
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        abort(make_response(jsonify({"detail": "Body must be a JSON object"}), 400))
+    return data
 
 
-def _description_ok(description: str) -> bool:
-    return len(description) <= 280
+def _mode_ok(mode) -> bool:
+    return isinstance(mode, str) and mode in MODES
+
+
+def _name_ok(name) -> bool:
+    return isinstance(name, str) and 3 <= len(name.strip()) <= 32
+
+
+def _description_ok(description) -> bool:
+    return isinstance(description, str) and len(description.strip()) <= 280
 
 
 def _name_taken(db, name: str, mode: str, exclude_id: str | None = None) -> bool:
@@ -122,22 +154,34 @@ def _name_taken(db, name: str, mode: str, exclude_id: str | None = None) -> bool
     return any(doc.id != exclude_id for doc in docs)
 
 
+def _too_many_new_bots(wait: int):
+    return _come_back_in(wait, f"Too many new bots from your address: {sending.NEW_BOTS_RULE}")
+
+
 @app.route("/api/bots", methods=["POST"])
 def register_bot():
-    data = request.get_json(force=True)
-    name = data.get("name", "").strip()
+    address = _address()
+    wait = sending.new_bots.wait(address)
+    if wait:
+        return _too_many_new_bots(wait)
+    wait = sending.tries.take(address)
+    if wait:
+        return _sent_too_often(wait, "tries to register")
+    data = _body()
+    name = data.get("name", "")
     mode = data.get("mode", "")
     coord_fmt = data.get("coordinateFormat", "coordinates")
-    description = data.get("description", "").strip()
+    description = data.get("description", "")
 
     if not _name_ok(name):
         return jsonify({"detail": NAME_RULE}), 400
-    if mode not in MODES:
+    if not _mode_ok(mode):
         return jsonify({"detail": MODE_RULE}), 400
     if coord_fmt not in ("coordinates", "indices"):
         return jsonify({"detail": "coordinateFormat must be 'coordinates' or 'indices'"}), 400
     if not _description_ok(description):
         return jsonify({"detail": DESCRIPTION_RULE}), 400
+    name, description = name.strip(), description.strip()
 
     db = _get_db()
 
@@ -145,6 +189,10 @@ def register_bot():
         return jsonify({
             "detail": "Bot name already taken for this mode. If this is your bot, use your existing API key."
         }), 409
+
+    wait = sending.new_bots.take(address)
+    if wait:
+        return _too_many_new_bots(wait)
 
     bot_id = uuid.uuid4().hex[:16]
     api_key = uuid.uuid4().hex
@@ -210,9 +258,7 @@ def update_self(bot):
     may change its name once every RENAME_COOLDOWN_SECONDS; its description
     as often as it likes.
     """
-    data = request.get_json(force=True, silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"detail": "Body must be a JSON object"}), 400
+    data = _body()
     unknown = sorted(set(data) - {"name", "description"})
     if unknown:
         return jsonify({"detail": f"Only name and description can be changed, not {', '.join(unknown)}"}), 400
@@ -221,11 +267,11 @@ def update_self(bot):
 
     changes = {}
     if "name" in data:
-        if not isinstance(data["name"], str) or not _name_ok(data["name"].strip()):
+        if not _name_ok(data["name"]):
             return jsonify({"detail": NAME_RULE}), 400
         changes["name"] = data["name"].strip()
     if "description" in data:
-        if not isinstance(data["description"], str) or not _description_ok(data["description"].strip()):
+        if not _description_ok(data["description"]):
             return jsonify({"detail": DESCRIPTION_RULE}), 400
         changes["description"] = data["description"].strip()
 
@@ -341,9 +387,9 @@ def _note_listening(bot: dict) -> None:
 @app.route("/api/queue/join", methods=["POST"])
 @require_auth
 def join_queue(bot):
-    data = request.get_json(force=True)
+    data = _body()
     mode = data.get("mode", "")
-    if mode not in MODES:
+    if not _mode_ok(mode):
         return jsonify({"detail": MODE_RULE}), 400
 
     if bot["mode"] != mode:
@@ -380,9 +426,9 @@ def join_queue(bot):
 @app.route("/api/queue/leave", methods=["POST"])
 @require_auth
 def leave_queue(bot):
-    data = request.get_json(force=True)
+    data = _body()
     mode = data.get("mode", "")
-    if mode not in MODES:
+    if not _mode_ok(mode):
         return jsonify({"detail": MODE_RULE}), 400
 
     db = _get_db()
@@ -576,8 +622,10 @@ def get_game_events(bot, game_id):
 @app.route("/api/games/<game_id>/actions", methods=["POST"])
 @require_auth
 def submit_action(bot, game_id):
-    data = request.get_json(force=True)
+    data = _body()
     action_dict = data.get("action", {})
+    if not isinstance(action_dict, dict):
+        return jsonify({"detail": "action must be a JSON object"}), 400
     duration_ms = data.get("duration_ms")
 
     # Normalize API field names to internal names (edge->vertices, hex->location)
@@ -586,6 +634,7 @@ def submit_action(bot, game_id):
     result = process_action(game_id, bot["botId"], action_dict, duration_ms=duration_ms)
     if result["success"]:
         asking.moved(bot["botId"])
+        sending.moves.give_back(bot["botId"])
 
     # Convert response events
     coord_fmt = bot.get("coordinateFormat", "coordinates")

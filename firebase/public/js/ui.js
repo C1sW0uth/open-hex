@@ -211,6 +211,18 @@ function glide(box, item, home) {
 document.querySelectorAll("nav.main").forEach((n) => glide(n, "a", "a.on"));
 document.querySelectorAll(".btn").forEach((b) => { b.innerHTML = `<span data-t="${esc(b.textContent)}">${esc(b.textContent)}</span>`; });
 
+/* For bot owners, on every page until they close it: polling has been limited since 2026-12-27
+   (firebase/functions/services/asking.py). Once the bots have moved, delete this and .switch in edition.css */
+(() => {
+  try { if (localStorage.getItem("stream-notice") === "closed") return; } catch {}
+  const el = document.createElement("aside");
+  el.className = "switch"; el.setAttribute("aria-label", "Notice for bot owners");
+  el.innerHTML = `<div class="in"><p><b>Run a bot? Polling is now limited.</b> Switch to the event stream so your bot isn't slowed down. <a href="/guide#move-from-polling">How to switch</a></p>
+    <button type="button" aria-label="Close this notice"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></svg></button></div>`;
+  el.querySelector("button").onclick = () => { el.remove(); try { localStorage.setItem("stream-notice", "closed"); } catch {} };
+  document.querySelector("header").before(el);
+})();
+
 /* Light and dark: the new theme opens out from the button */
 $("theme").onclick = (e) => {
   const root = document.documentElement, t = root.dataset.theme === "light" ? "dark" : "light";

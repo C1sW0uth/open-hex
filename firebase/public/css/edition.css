@@ -79,7 +79,7 @@ nav.main a.on,nav.main a:hover {color:var(--ink)}
  .hero h1 {text-wrap:initial}
  /* The left column: the introduction, the other live matches, and the leaders at the foot */
  .hero {gap:0 40px;grid-template-rows:auto auto 1fr}
- .hero .pan.live {grid-area:1/2/4/3}
+ .hero .pan.live {grid-area:1/2/4/3;align-self:start}
  #leaders {align-self:end}
  #livelist {margin:32px 0 0 -5px;padding-left:5px;max-height:300px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--up) transparent}
  .sub {max-width:30ch}
@@ -357,6 +357,7 @@ footer a:hover {color:var(--ink);text-decoration:underline;text-underline-offset
 /* Answers to an offer, and the haggle as one line of the log */
 .t-said {padding:0 8px;border-radius:99px;background:var(--deep);color:var(--dim);font-weight:500;line-height:22px;white-space:nowrap}
 .t-said.yes {background:var(--brand);color:var(--bg)}
+#log {overflow-x:hidden;overflow-wrap:anywhere}
 #log details {margin:0;padding:0;border:0}
 #log summary {cursor:pointer;min-height:0;padding:0;font:inherit;color:inherit}
 #log summary::marker {color:var(--dim);font-size:.8em}
@@ -365,8 +366,8 @@ footer a:hover {color:var(--ink);text-decoration:underline;text-underline-offset
 #log details .yes {color:var(--brand);font-weight:600}
 @media(min-width:821px) {
  .pan.live .side {grid-column:2;grid-row:2/4;min-width:0}
- /* The bank and every bot first. The log takes the room that is left */
- .side .feed {margin-top:6px}
+ /* The log takes only the room the bank and the bots leave beside the board */
+ .side .feed {margin-bottom:6px}
  /* A bot in two lines: its name and points, then its cards with its army and road beside them */
  .pl {grid-template-columns:minmax(0,1fr) auto auto;gap:0 6px;padding:6px 8px 8px 14px}
  .nm {grid-area:1/1/2/4;padding-right:46px}.vp {grid-column:2/4}

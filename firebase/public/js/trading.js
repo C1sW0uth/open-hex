@@ -17,8 +17,9 @@ function tradesOf(info, events, a) {
     }
     // A bot may change its answer while an offer stands: the last one counts. Counter-offers are only put to the bot on the move
     if (t && !t.counter && (e.type === "tradeAccepted" || e.type === "tradeRejected")) t.said[e.player] = e.type === "tradeAccepted";
+    if (t && e.type === "tradeAnswerWithdrawn") delete t.said[e.player];
     if (e.type === "tradeExecuted" && T[e.partner]) {
-      const before = a.series[i - 1] || [], top = Math.max(...before), front = before.filter((v) => v === top).length === 1 ? info.order[before.indexOf(top)] : null;
+      const front = a.fronts[i - 1];
       const pair = [[e.player, e.partner, e.offering], [e.partner, e.player, e.requesting]];
       for (const [c, other, gave] of pair) { T[c].deals++; T[c].gave += count(gave); T[other].took += count(gave); if (other === front) T[c].leader++; }
       if (t && !t.counter) T[e.player].closed++;

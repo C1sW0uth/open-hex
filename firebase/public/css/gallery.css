@@ -34,7 +34,8 @@ h1{font-size:clamp(42px,4.3vw,64px);line-height:1.07;letter-spacing:-.028em}.sub
 #state{grid-column:1/-1;color:var(--dim);font-size:15px}
 .water{border-radius:11px;background:var(--sea);display:grid;grid-template-rows:1fr auto;padding:4px 6px 6px;transition:background .3s}.felt{position:relative;display:grid;grid-template-rows:auto 1fr;place-items:center}
 #bank{position:absolute;left:12px;bottom:12px;display:flex;gap:5px;border-radius:6px}#bank .rc{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--f) 74%,#f4ead6),1.5px 2.5px 0 -1px var(--s),2px 3px 0 #211d1a;transition:transform .2s cubic-bezier(.3,1.4,.4,1)}#bank:hover .rc{transform:translateY(-3px)}#bank:hover .rc+.rc{transform:translateY(-3px) rotate(5deg)}
-#dice{position:absolute;right:18px;bottom:18px}
+/* The sea is free only right of the last port and below it, so the dice lie along the bottom and their total stands at the edge */
+#dice{position:absolute;right:12px;bottom:12px}
 #tray{justify-self:stretch;margin:2px;padding:9px 14px 13px;border-radius:9px;background:var(--pan)}#tray .hd{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--dim)}#tray .who{color:var(--ink)}#tray button{white-space:nowrap;min-height:36px;padding:0 10px;margin-right:-10px;border-radius:6px;font-weight:500;color:var(--ink)}#tray button:hover{background:var(--up)}
 #tray .hand{height:64px;margin-top:4px}#tray .rc{width:46px;height:64px;border-radius:7px}#tray .rc .ic{width:38px;height:38px}#tray .land-dev .ic{width:30px;height:30px}
 #board{width:100%;max-width:calc((100svh/var(--z) - 362px)*1.09);min-width:min(100%,380px)}

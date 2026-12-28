@@ -21,13 +21,13 @@ const Sound = (() => {
   const STEADY = /note|longroad|army|win/; // in tune, so never bent. The rest differ a little each time
   const SCALE = [0, 2, 4, 7, 9], NOTE = -5; // G major without its two tense notes; the bell was recorded on C
   const VOICES = 28;
-  let ctx = null, out = null, data = null, want = "on";
+  let ctx = null, out = null, data = null, want = null; // null: never asked for, so silent
   const live = new Set(), last = {}, take = {};
-  try { want = localStorage.getItem("sound") || "on"; } catch {}
+  try { want = localStorage.getItem("sound"); } catch {}
   const ready = () => want === "on" && ctx?.state === "running" && !!data;
   const told = () => document.dispatchEvent(new CustomEvent("sound"));
 
-  // Sound is on from the start, but most browsers keep a page quiet until it is clicked or typed in
+  // Nothing is made or fetched until sound is asked for. Even then, most browsers keep a page quiet until it is clicked or typed in
   function start() {
     if (!ctx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -98,9 +98,13 @@ const Sound = (() => {
   }
   // Nothing plays on in a tab nobody is looking at
   document.addEventListener("visibilitychange", () => { if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {}); });
-  // The first click or key anywhere will do. The speaker button and its key decide for themselves
+  // For someone who turned it on before, the first click or key anywhere will do. The speaker buttons and their key decide for themselves
   for (const on of ["click", "keydown"]) document.addEventListener(on, (e) => { if (e.key !== "m" && !e.target.closest?.("[data-a=sound]")) wake(); }, true);
   // On a page reached from another of ours, browsers often allow it straight away
   if (want === "on" && start() && ctx.state === "running") load();
-  return { play, note, hush, wake, toggle, ready, get waiting() { return want === "on" && !!ctx && ctx.state !== "running" && !document.hidden; } };
+  return {
+    play, note, hush, wake, toggle, ready,
+    // Worth offering: never chosen, or chosen before and held back by the browser. Not to someone who turned it off
+    get offer() { return want === "on" ? !!ctx && ctx.state !== "running" && !document.hidden : want !== "off" && !!(window.AudioContext || window.webkitAudioContext); },
+  };
 })();

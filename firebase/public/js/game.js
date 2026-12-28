@@ -174,13 +174,14 @@ function offersOf(events, from, to) {
     const e = events[i], o = by.get(e.tradeId);
     if (e.type === "tradeProposed") { const x = { i, last: i, id: e.tradeId, by: e.player, give: e.offering, want: e.requesting, counter: e.counterTo ?? null, said: {}, deal: null, shut: false }; by.set(e.tradeId, x); out.push(x); }
     else if (o && (e.type === "tradeAccepted" || e.type === "tradeRejected")) { o.said[e.player] = e.type === "tradeAccepted"; o.last = i; }
+    else if (o && e.type === "tradeAnswerWithdrawn") { delete o.said[e.player]; o.last = i; }
     else if (o && e.type === "tradeExecuted") { o.deal = e.partner; o.shut = true; }
     else if (o && e.type === "tradeCancelled") o.shut = true;
   }
   return out;
 }
 // Asking and answering, which moves no cards. Offers follow each other without a break until something else happens
-const TALK = /^trade(Proposed|Accepted|Rejected|Cancelled)$/;
+const TALK = /^trade(Proposed|Accepted|Rejected|AnswerWithdrawn|Cancelled)$/;
 function talkFrom(events, i) { while (i > 0 && TALK.test(events[i - 1].type)) i--; return i; }
 // The same offer made again and again is one offer, with its latest answers
 function folded(offers) {

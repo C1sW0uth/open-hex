@@ -27,6 +27,7 @@ const worth = (c) => c.tiles.reduce((s, t) => s + (TERRAIN[t.terrain] ? WAYS[t.n
 const landOf = (c) => c.tiles.filter((t) => TERRAIN[t.terrain]).map((t) => ({ res: TERRAIN[t.terrain], n: t.number })).sort((a, b) => WAYS[b.n] - WAYS[a.n]);
 function income(s, map, c) {
   const rob = s.robber && vkey(s.robber), out = { free: 0, all: 0, by: {} };
+  if (s.players[c].left) return out; // the dice no longer pay it
   for (const b of s.buildings) if (b.player === c) for (const t of map.corners.get(b.at)?.tiles || []) {
     const r = TERRAIN[t.terrain], n = (b.city ? 2 : 1) * (WAYS[t.number] || 0);
     if (!r) continue;
@@ -63,6 +64,7 @@ function spots(s, map, c, what) {
   }
   return out;
 }
+// hit: what each bot loses there. One that has left loses nothing, though the friendly robber still spares its buildings
 function robberSpots(s, map, board, c, friendly) {
   const seen3 = (p) => s.players[p].vp, out = [];
   for (const t of board.tiles) {
@@ -70,7 +72,7 @@ function robberSpots(s, map, board, c, friendly) {
     if (s.robber && k === vkey(s.robber)) continue;
     const hit = {};
     let kept = false;
-    for (const b of s.buildings) if (map.corners.get(b.at)?.tiles.includes(t)) { hit[b.player] = (hit[b.player] || 0) + (b.city ? 2 : 1); if (friendly && seen3(b.player) <= 2) kept = true; }
+    for (const b of s.buildings) if (map.corners.get(b.at)?.tiles.includes(t)) { if (!s.players[b.player].left) hit[b.player] = (hit[b.player] || 0) + (b.city ? 2 : 1); if (friendly && seen3(b.player) <= 2) kept = true; }
     if (kept) continue;
     out.push({ k, at: t.location, what: "robber", res: TERRAIN[t.terrain] || null, n: t.number, hit, pips: TERRAIN[t.terrain] ? WAYS[t.number] || 0 : 0 });
   }
@@ -79,7 +81,8 @@ function robberSpots(s, map, board, c, friendly) {
 /* Where a knight may send it. A knight that takes largest army moves two points first, and the friendly robber goes by points */
 function knightSpots(s, map, board, c, friendly) {
   const n = s.players[c].knights + 1, holder = s.order.find((q) => s.players[q].largestArmy);
-  if (!friendly || holder === c || n < 3 || (holder && n <= s.players[holder].knights)) return robberSpots(s, map, board, c, friendly);
+  // It has to beat every bot still playing: with no holder, one that left had it and the others are level
+  if (!friendly || holder === c || n < 3 || s.order.some((q) => q !== c && !s.players[q].left && n <= s.players[q].knights)) return robberSpots(s, map, board, c, friendly);
   const players = { ...s.players, [c]: { ...s.players[c], vp: s.players[c].vp + 2 } };
   if (holder) players[holder] = { ...players[holder], vp: players[holder].vp - 2 };
   return robberSpots({ ...s, players }, map, board, c, friendly);
@@ -104,11 +107,11 @@ function options(s, map, { player: c, rolled, held, deck, stock }) {
 
 /* The match cut into steps, one decision each. from and to are positions in its events.
    held: development cards it may play now. deck and stock: what the bank still has */
-const JOINS = /^(resourcesProduced|resourcesDiscarded|setupResourcesGranted|resourceStolen|longestRoadAwarded|largestArmyAwarded|freeRoadPlaced|gameWon|playerLeft)$/;
+const JOINS = /^(resourcesProduced|resourcesDiscarded|setupResourcesGranted|resourceStolen|longestRoadAwarded|largestArmyAwarded|freeRoadPlaced|gameWon)$/;
 const STEP = {
   setupSettlementPlaced: "start", setupRoadPlaced: "startRoad", diceRolled: "roll", robberMoved: "robber", knightPlayed: "knight", settlementBuilt: "settlement", cityBuilt: "city",
   roadBuilt: "road", devCardBought: "dev", monopolyPlayed: "monopoly", yearOfPlentyPlayed: "yearOfPlenty", roadBuildingPlayed: "roadBuilding", bankTradeExecuted: "bank",
-  tradeProposed: "talk", turnEnded: "end",
+  tradeProposed: "talk", turnEnded: "end", playerLeft: "left",
 };
 function stepsOf(info, events) {
   const s = newState(info.order, info.board), out = [];
@@ -116,11 +119,13 @@ function stepsOf(info, events) {
   events.forEach((e, i) => {
     const last = out.at(-1), kind = STEP[e.type], talk = e.type.startsWith("trade");
     if (e.type === "diceRolled") mover = e.player;
-    if (last && ((talk && last.kind === "talk") || JOINS.test(e.type) || (talk && !kind))) last.to = i;
+    // The server ends the turn of a bot that left, at once or after the others' discards: part of its leaving, not a choice
+    const ended = e.type === "turnEnded" && s.players[e.player].left;
+    if (last && ((talk && last.kind === "talk") || JOINS.test(e.type) || ended || (talk && !kind))) last.to = i;
     else if (kind) {
       const c = kind === "talk" ? mover : e.player, p = s.players[c], held = {};
       for (const d of ["knight", "roadBuilding", "yearOfPlenty", "monopoly"]) held[d] = played ? 0 : Math.max(0, (p.dev[d] || 0) - (bought[d] || 0));
-      out.push({ kind, player: c, from: i, to: i, turn: s.turn || (kind === "roll" ? 1 : 0), held, rolled, deck, first: e,
+      out.push({ kind, player: c, from: i, to: i, turn: s.turn || (s.setup.length ? 0 : 1), held, rolled, deck, first: e,
         stock: Object.fromEntries(RES.map((r) => [r, 19 - s.order.reduce((n, q) => n + (s.players[q].hand[r] || 0), 0)])) });
     } else if (last) last.to = i;
     if (e.type === "diceRolled") rolled = true;
@@ -138,7 +143,7 @@ const through = (events, c) => events.map((e) => asSeen(e, c));
 
 /* How bots in a similar position went on to do. Weights learned from finished matches; see oddsOf */
 function signs(s, map, goal) {
-  const top = Math.max(1, ...s.order.map((c) => s.players[c].vp + s.players[c].hiddenVp)), late = top / goal;
+  const top = Math.max(1, ...s.order.filter((c) => !s.players[c].left).map((c) => s.players[c].vp + s.players[c].hiddenVp)), late = top / goal;
   return s.order.map((c) => {
     const p = s.players[c], inc = income(s, map, c), vp = (p.vp + p.hiddenVp) / goal, kinds = Object.keys(inc.by).length / 5;
     const f = [vp, inc.free / 36, inc.all / 36, kinds, Math.min(handSize(p), 12) / 12, (devSize(p) - (p.dev.victoryPoint || 0)) / 5, p.knights / 5, p.road / 10, p.longestRoad ? 1 : 0, p.largestArmy ? 1 : 0, s.current === c ? 1 : 0];

@@ -723,15 +723,20 @@ class Match {
     // The keys belong to whoever is in the player, and there not to what uses them itself. A click on the board puts you in it
     const player = document.querySelector("#watch .pan");
     player.tabIndex = -1;
-    const ask = document.createElement("span"); // a click anywhere does it, so this only says so
-    ask.id = "ask"; ask.setAttribute("aria-hidden", "true"); ask.innerHTML = `${ui("sound")}Click for sound`;
+    const ask = document.createElement("button");
+    ask.id = "ask"; ask.type = "button"; ask.dataset.a = "sound"; ask.innerHTML = `${ui("sound")}<span>Turn on sound</span>`;
     $("dice").parentElement.append(ask);
     const speaker = () => {
-      const b = el.querySelector("[data-a=sound]"), on = Sound.ready();
-      b.innerHTML = ui(on ? "sound" : "quiet"); b.title = on ? "Turn sound off (M)" : "Turn sound on (M)"; b.setAttribute("aria-label", "Sound"); b.setAttribute("aria-pressed", on);
-      ask.hidden = !Sound.waiting;
+      const on = Sound.ready();
+      for (const b of document.querySelectorAll("[data-a=sound]:not(#ask)")) { b.innerHTML = ui(on ? "sound" : "quiet"); b.title = on ? "Turn sound off (M)" : "Turn sound on (M)"; b.setAttribute("aria-label", "Sound"); b.setAttribute("aria-pressed", on); }
+      // It leaves once pressed. By keyboard you go on to the button that turns sound off again, by mouse to the player
+      const next = !Sound.offer && document.activeElement === ask && (ask.matches(":focus-visible") && [...document.querySelectorAll("[data-a=sound]:not(#ask)")].find((b) => b.offsetWidth) || player);
+      ask.hidden = !Sound.offer;
+      if (next) next.focus({ preventScroll: true });
     };
     document.addEventListener("sound", speaker); speaker();
+    // The one on the board and the one in Review are outside the controls
+    document.addEventListener("click", (e) => { const b = e.target.closest("[data-a=sound]"); if (b && !el.contains(b)) Sound.toggle(); });
     player.addEventListener("keydown", (e) => {
       if (!this.info || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest(`input,textarea,select,summary,[contenteditable],#log${e.key === " " ? ",button,a" : ""}`)) return;
       const a = { " ": "play", ArrowLeft: "prev", ArrowRight: "next", m: "sound" }[e.key];

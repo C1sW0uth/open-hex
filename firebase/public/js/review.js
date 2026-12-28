@@ -3,7 +3,7 @@
 const DID = {
   start: "placed a starting settlement", startRoad: "placed a starting road", roll: "rolled", robber: "moved the robber", knight: "played a knight", settlement: "built a settlement",
   city: "upgraded to a city", road: "built a road", dev: "bought a development card", monopoly: "played monopoly", yearOfPlenty: "played year of plenty", roadBuilding: "played road building",
-  bank: "traded with the bank", talk: "went looking for a trade", end: "ended the turn",
+  bank: "traded with the bank", talk: "went looking for a trade", end: "ended the turn", left: "left the match",
 };
 const CHOICE = { start: "Place a settlement", startRoad: "Place a road", robber: "Move the robber", settlement: "Build a settlement", city: "Upgrade to a city", road: "Build a road", dev: "Buy a development card", knight: "Play a knight", roadBuilding: "Play road building", yearOfPlenty: "Play year of plenty", monopoly: "Play monopoly", bank: "Trade with the bank" };
 const pct = (v) => (v > 0 && v < .01 ? "<1%" : v < 1 && v > .99 ? ">99%" : `${Math.round(v * 100)}%`);
@@ -16,17 +16,24 @@ const Review = {
   /* ---- The match, taken apart once ---- */
   load() {
     const m = match, info = m.info;
-    this.id = info.id; this.full = m.events.slice(); this.map = mapOf(info.board); this.view = null; this.k = 0;
+    this.id = info.id; this.full = m.events.slice(); this.map = mapOf(info.board); this.view = null; this.k = 0; this.judged = {};
     this.steps = stepsOf(info, this.full);
+    this.judge(this.full);
+  },
+  // The chances after every step, from what the chosen eyes could know: a rival's face-down card must not move them
+  judge(events) {
+    const info = match.info, was = this.judged[this.view || ""];
+    if (was) { Object.assign(this, was); return; }
     const s = newState(info.order, info.board);
-    this.line = []; let i = 0;
-    for (const x of this.steps) {
-      while (i <= x.to) applyEvent(s, this.full[i++]);
-      this.line.push(ODDS_W[info.order.length] && s.turn ? chances(s, this.map, info) : null);
-    }
-    const first = this.line.findIndex(Boolean), even = info.order.map(() => 1 / info.order.length);
-    this.line = this.line.map((v, k) => v || (k < first || first < 0 ? even : this.line[k - 1]));
+    // Level until the first roll, among those still in it
+    const level = () => { const n = info.order.filter((c) => !s.players[c].left).length; return info.order.map((c) => (s.players[c].left ? 0 : 1 / n)); };
+    let i = 0;
+    this.line = this.steps.map((x) => {
+      while (i <= x.to) applyEvent(s, events[i++]);
+      return ODDS_W[info.order.length] && s.turn ? chances(s, this.map, info) : level();
+    });
     this.key = this.moments();
+    this.judged[this.view || ""] = { line: this.line, key: this.key };
   },
   // The steps after which the chances had moved most, no two in the same turn
   moments() {
@@ -51,6 +58,7 @@ const Review = {
     match.pause();
     if (match.seat) match.sit(match.seat);
     if (this.id !== match.info.id) this.load();
+    if (!this.steps.length) return; // a match nobody moved in
     this.on = true; $("watch").classList.add("rv"); this.tabs();
     this.go(k);
     match.drawHands(); match.drawTurn();
@@ -59,10 +67,23 @@ const Review = {
     this.stop(); this.on = false;
     if (this.view) this.see(null, true);
     $("watch").classList.remove("rv"); this.mark(null); this.tabs();
-    history.replaceState(null, "", location.pathname);
+    this.address("");
     match.seek(match.pos); match.drawHands();
   },
-  stop() { this.run++; this.playing = false; match.playing = false; },
+  // The player has opened a match afresh: nothing here may touch it
+  leave() {
+    if (this.on) this.address("");
+    this.run++; this.id = this.view = null; this.on = this.playing = this.moving = false;
+    $("watch").classList.remove("rv"); this.mark(null);
+  },
+  // Browsers limit how often the address may change, and Firefox and Safari throw past that
+  address(hash) { clearTimeout(this.link); try { history.replaceState(null, "", location.pathname + hash); } catch {} },
+  // A step cut short is finished at once, so none of its moves are lost
+  stop() {
+    const cut = this.moving;
+    this.run++; this.playing = this.moving = match.playing = false;
+    if (cut) match.seek(this.steps[this.k].to);
+  },
   go(k) {
     this.stop();
     this.k = Math.max(0, Math.min(this.steps.length - 1, k));
@@ -72,7 +93,7 @@ const Review = {
   // The next decision, seen as it happens. Pressing again before it is over goes straight on
   async forward(stay = false) {
     if (this.k >= this.steps.length - 1) { this.stop(); this.draw(); return false; }
-    if (!stay) { const mid2 = this.moving; this.stop(); if (mid2) match.seek(this.steps[this.k].to); }
+    if (!stay) this.stop();
     const run = this.run, x = this.steps[++this.k];
     this.moving = true; this.draw(true);
     for (let i = x.from; i <= x.to; i++) {
@@ -91,7 +112,7 @@ const Review = {
   },
   // By itself, resting on every decision and stopping where the match turned
   async play() {
-    if (this.playing) { this.stop(); this.go(this.k); return; }
+    if (this.playing) { this.go(this.k); return; }
     this.stop(); if (this.k >= this.steps.length - 1) this.go(0);
     this.playing = true; this.controls();
     const run = this.run;
@@ -114,28 +135,35 @@ const Review = {
     this.stop(); this.view = c;
     const m = match, evs = c ? through(this.full, c) : this.full;
     Object.assign(m, { events: [], series: [], parts: [], turns: [], head: newState(m.info.order, m.info.board), state: newState(m.info.order, m.info.board), pos: -1 });
-    m.push(evs);
+    m.push(evs); this.judge(evs);
     if (!quiet) this.go(this.k); else m.seek(this.steps[this.k].to);
   },
 
   /* ---- What it shows ---- */
   tabs() {
-    const o = match.info?.order || [];
-    $("rv-top").innerHTML = `<div class="seg" role="group" aria-label="Way of watching"><button data-rv="watch" aria-pressed="${!this.on}">Watch</button><button data-rv="review" aria-pressed="${this.on}" ${!match.info || match.info.live ? "disabled title=\"Ready once the match is over\"" : ""}>Review</button></div>
+    const i = match.info, o = i?.order || [], had = document.activeElement?.closest("#rv-top button")?.dataset.rv;
+    const no = !i || i.live ? "Ready once the match is over" : match.events.some((e) => STEP[e.type]) ? "" : "Nobody made a move in this match";
+    $("rv-top").innerHTML = `<div class="seg" role="group" aria-label="Way of watching"><button data-rv="watch" aria-pressed="${!this.on}">Watch</button><button data-rv="review" aria-pressed="${this.on}" ${no ? `disabled title="${no}"` : ""}>Review</button></div>
       ${this.on ? `<div class="eyes"><span id="eyes-l">What you see</span><div class="seg" role="group" aria-labelledby="eyes-l"><button data-eye="" aria-pressed="${!this.view}">Everything</button>${o.map((c) => `<button data-eye="${esc(c)}" aria-pressed="${this.view === c}">${whois(match, c)}</button>`).join("")}</div></div>
       <button class="cp" data-rv="copy">${ui("copy")}<span>Copy for AI agent</span></button>` : `<p class="dimt">Review goes through a finished match one decision at a time.</p>`}`;
+    // The buttons are new: the keyboard stays on the one it was on
+    if (had) $("rv-top").querySelector(`[data-rv=${had}]`)?.focus({ preventScroll: true });
   },
   draw(busy = false) {
     if (!this.on) return;
     const x = this.steps[this.k];
     if (this.last !== x.kind + x.k) { this.tab = x.kind === "talk" ? "offers" : "move"; this.last = x.kind + x.k; }
-    history.replaceState(null, "", `${location.pathname}#step-${this.k + 1}`);
+    clearTimeout(this.link); this.link = setTimeout(() => { if (this.on) this.address(`#step-${this.k + 1}`); }, 250); // once a drag rests
     if (!busy) $("now").innerHTML = `<span>${this.title(x)}</span>`;
     this.panel(busy); this.controls(); this.chart(); this.story(); this.tabs2();
   },
   tabs2() { for (const b of document.querySelectorAll("#rv-top [data-eye]")) b.setAttribute("aria-pressed", (b.dataset.eye || null) === this.view); },
   title(x) {
-    const more = match.events.slice(x.from, x.to + 1).map((q) => ({ longestRoadAwarded: "took longest road", largestArmyAwarded: "took largest army", gameWon: "won the match" })[q.player === x.player || q.winner === x.player ? q.type : ""]).filter(Boolean);
+    // An award can pass to another bot, or to nobody, when a road is cut or its holder leaves
+    const more = match.events.slice(x.from, x.to + 1).map((q) => {
+      const what = { longestRoadAwarded: "longest road", largestArmyAwarded: "largest army", gameWon: "the match" }[q.type], c = q.player || q.winner;
+      return what && (c ? `${c === x.player ? "" : `${whois(match, c)} `}${q.type === "gameWon" ? "won" : "took"} ${what}` : `nobody holds ${what}`);
+    }).filter(Boolean);
     return this.plain(x) + (more.length ? `, ${more.length > 1 ? `${more.slice(0, -1).join(", ")} and ${more.at(-1)}` : `and ${more[0]}`}` : "");
   },
   plain(x) {
@@ -150,10 +178,13 @@ const Review = {
   panel(busy) {
     const x = this.steps[this.k], el = $("rv-now"), s = this.before(), turn = this.steps.filter((y) => y.turn === x.turn), offers = offersOf(this.full, turn[0].from, this.steps[this.k].to);
     this.offers = offers;
-    el.classList.toggle("wide", this.tab === "offers"); $("watch").classList.toggle("off-open", this.tab === "offers");
+    // Offers take the hands' room, but not while cards are still on their way to them
+    $("watch").classList.toggle("off-open", this.tab === "offers" && !this.moving);
+    const had = el.contains(document.activeElement);
     el.innerHTML = `<div class="rv-h"><p class="lab">${x.turn ? `Turn ${x.turn}, step ${turn.indexOf(x) + 1} of ${turn.length}` : "Setup"}</p><h2>${this.title(x)}</h2></div>
       ${offers.length || this.span === "match" && this.tab === "offers" ? `<div class="seg rv-t" role="group" aria-label="Panel"><button data-tab="move" aria-pressed="${this.tab === "move"}">Decision</button><button data-tab="offers" aria-pressed="${this.tab === "offers"}">Offers this turn <b>${offers.length}</b></button></div>` : ""}
       <div class="rv-b" tabindex="0" aria-label="${this.tab === "offers" ? "Offers" : "Decision"}">${this.tab === "offers" ? this.market(s, x) : this.decision(s, x)}</div>`;
+    if (had) el.querySelector(".rv-b").focus({ preventScroll: true });
     this.mark(busy ? null : this.tab === "offers" ? null : this.open3);
   },
   // Cards as they were just before the choice
@@ -167,10 +198,12 @@ const Review = {
     const c = x.player, p = s.players[c], m = this.map, e = x.first, hidden = this.hides(s, x);
     this.open3 = null;
     let html = "";
+    const evs = match.events.slice(x.from, x.to + 1), threw = evs.filter((q) => q.type === "resourcesDiscarded").map((q) => `<div class="ln"><span>${whois(match, q.player)} threw away</span>${fan(q.resources)}</div>`).join("");
     if (x.kind === "roll") {
-      const evs = match.events.slice(x.from, x.to + 1), got = evs.find((q) => q.type === "resourcesProduced"), lost = evs.filter((q) => q.type === "resourcesDiscarded"), rows = Object.entries(got?.production || {}).filter(([, r]) => list(r).length);
-      return `${rows.map(([w, r]) => `<div class="ln"><span>${whois(match, w)}</span>${fan(r)}</div>`).join("") || (lost.length ? "" : `<p class="dimt">${e.die1 + e.die2 === 7 ? "Nobody had too many cards." : "Nobody collected."}</p>`)}${lost.map((q) => `<div class="ln"><span>${whois(match, q.player)} threw away</span>${fan(q.resources)}</div>`).join("")}${this.swing()}`;
+      const got = evs.find((q) => q.type === "resourcesProduced"), rows = Object.entries(got?.production || {}).filter(([, r]) => list(r).length);
+      return `${rows.map(([w, r]) => `<div class="ln"><span>${whois(match, w)}</span>${fan(r)}</div>`).join("") || (threw ? "" : `<p class="dimt">${e.die1 + e.die2 === 7 ? "Nobody had too many cards." : "Nobody collected."}</p>`)}${threw}${this.swing()}`;
     }
+    if (x.kind === "left") return `<p>The server took ${whois(match, c)} out of the match after it missed three deadlines in a row. ${handSize(p) ? "Its resource cards went back to the bank. " : ""}The others play on without it.</p><h3>In hand before</h3>${this.hand(p)}${threw && `<h3>Still owed from the 7</h3>${threw}`}${this.swing()}`;
     html += `<h3>In hand before</h3>${this.hand(p)}${this.swing()}`;
     if (hidden) return `${html}<p class="dimt pad">${whois(match, this.view)} can't see what ${whois(match, c)} could do with these cards.</p>`;
     let groups;
@@ -211,9 +244,10 @@ const Review = {
   /* Offers, big enough to read */
   market(s, x) {
     const o = match.info.order, all = this.span === "match", src = all ? offersOf(this.full, 0, this.full.length - 1) : this.offers, seen2 = [], by = new Map();
+    // The same offer made again is one, with its latest answers
     for (const q of src) {
       const t = this.turnAt(q.i), key = [t, q.by, q.counter != null, JSON.stringify(q.give), JSON.stringify(q.want), q.deal].join();
-      if (by.has(key) && !q.deal) { const w = by.get(key); w.n++; Object.assign(w.said, q.said); } else { const w = { ...q, said: { ...q.said }, n: 1, t }; by.set(key, w); seen2.push(w); }
+      if (by.has(key) && !q.deal) { const w = by.get(key); w.n++; w.said = q.said; } else { const w = { ...q, n: 1, t }; by.set(key, w); seen2.push(w); }
     }
     let turn = null;
     const card = (q) => `${all && q.t !== turn ? (turn = q.t, `<h3 class="mt-t">Turn ${q.t}</h3>`) : ""}<article class="of ${q.deal ? "deal" : ""}"><div class="of-h">${whois(match, q.by)}<span class="nt">${q.counter != null ? "counter-offer" : "offer"}${q.n > 1 ? `, made ${q.n} times` : ""}</span></div>
@@ -249,23 +283,24 @@ const Review = {
 
   controls() {
     const x = this.steps[this.k], n = this.steps.length;
-    if (!$("rv-ctl").children.length) $("rv-ctl").innerHTML = `<button data-act="prev" aria-label="Previous decision">${ui("prev")}</button><button data-act="next" class="main">Next decision ${ui("next")}</button><button data-act="play"></button><button data-a="sound" hidden></button><span id="rv-pos"></span>`;
+    if (!$("rv-ctl").children.length) { $("rv-ctl").innerHTML = `<button data-act="prev" aria-label="Previous decision">${ui("prev")}</button><button data-act="next" class="main">Next decision ${ui("next")}</button><button data-act="play"></button><button data-a="sound" aria-label="Sound"></button><span id="rv-pos"></span>`; document.dispatchEvent(new CustomEvent("sound")); } // the player paints every speaker button
     const pl = $("rv-ctl").querySelector("[data-act=play]"), html = this.playing ? `${ui("pause")}<span>Pause</span>` : `${ui("play")}<span>Play to the next big moment</span>`;
     if (pl.dataset.h !== html) { pl.dataset.h = html; pl.innerHTML = html; }
     $("rv-ctl").querySelector("[data-act=prev]").disabled = !this.k; $("rv-ctl").querySelector("[data-act=next]").disabled = this.k >= n - 1;
+    if (document.activeElement?.matches("#rv-ctl :disabled")) document.querySelector("#watch .pan").focus({ preventScroll: true }); // a dead button hears no keys
     $("rv-pos").textContent = `${x.turn ? `Turn ${x.turn}` : "Setup"} · ${this.k + 1} of ${n}`;
   },
 
   /* Chances through the match. Every point is a decision */
   chart() {
-    const el = $("rv-line"), info = match.info, n = this.steps.length - 1, has = !!ODDS_W[info.order.length], X = (k) => k / n * 100;
-    if (el.dataset.id !== info.id) {
-      el.dataset.id = info.id;
-      const goal = info.goal, val = has ? this.line : this.steps.map((x) => match.series[x.to].map((v) => v / goal));
+    const el = $("rv-line"), info = match.info, n = this.steps.length - 1, has = !!ODDS_W[info.order.length], X = (k) => k / Math.max(1, n) * 100, id = info.id + (this.view || "");
+    if (el.dataset.id !== id) {
+      el.dataset.id = id;
+      const goal = info.goal, eyes = this.view ? ` Worked out from what ${whois(match, this.view)} could know.` : "", val = has ? this.line : this.steps.map((x) => match.series[x.to].map((v) => v / goal));
       this.val = val;
       const turns = [], every = Math.max(5, Math.ceil(this.steps.at(-1).turn / 8 / 5) * 5);
       this.steps.forEach((x, k) => { if (x.turn && x.turn % every === 0 && this.steps[k - 1]?.turn !== x.turn) turns.push([k, x.turn]); });
-      el.innerHTML = `<div class="rl-h"><h3>${has ? "Chance of winning" : "Points"}</h3><p class="nt">${has ? `How often bots in a similar position went on to win, learned from ${ODDS_W.games} finished matches. It shows when a match turned, not whose fault it was.` : "Out of the points needed to win."}</p></div>
+      el.innerHTML = `<div class="rl-h"><h3>${has ? "Chance of winning" : "Points"}</h3><p class="nt">${has ? `How often bots in a similar position went on to win, learned from ${ODDS_W.games} finished matches. It shows when a match turned, not whose fault it was.` : "Out of the points needed to win."}${eyes}</p></div>
         <div class="rl"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${[0, 50, 100].map((v) => `<path class="g" d="M0 ${100 - v}H100"/>`).join("")}${info.order.map((c, j) => `<path style="stroke:${tint(c)}" d="M${val.map((v, k) => `${X(k).toFixed(2)} ${(100 - v[j] * 100).toFixed(1)}`).join("L")}"/>`).join("")}</svg>
         ${this.key.map((m) => `<button class="mm" data-k="${m.k}" style="left:${X(m.k)}%;top:${100 - val[m.k][info.order.indexOf(m.c)] * 100}%;--c:${tint(m.c)}" aria-label="Turn ${this.steps[m.k].turn}: ${esc(match.names[m.c].name)} ${m.d > 0 ? "up" : "down"} ${Math.round(Math.abs(m.d) * 100)} points"></button>`).join("")}<i class="cur"></i><input type="range" min="0" max="${n}" aria-label="Decision"></div><div class="rl-x">${turns.map(([k, t]) => `<span style="left:${X(k)}%">Turn ${t}</span>`).join("")}</div>`;
       el.querySelector("input").oninput = (e) => this.go(Number(e.target.value));
@@ -281,7 +316,7 @@ const Review = {
     const id = info.id + (this.view || "");
     if (el.dataset.id !== id) {
       el.dataset.id = id;
-      const a = analyse({ ...info, names: match.names }, this.full), end = a.series.at(-1), win = a.s.winner, even = 1 / o.length, off = offersOf(this.full, 0, this.full.length - 1);
+      const a = analyse({ ...info, names: match.names }, match.events), end = a.series.at(-1), win = a.s.winner, even = 1 / o.length, off = offersOf(this.full, 0, this.full.length - 1);
       const rows = o.map((c, j) => {
         const p = a.P[c], luck = Math.round(p.dice - p.fair), gap = end[o.indexOf(win)] - end[j], out = { c, j, bits: [] };
         if (has) {
@@ -300,34 +335,34 @@ const Review = {
           ${drops.length ? `<p class="lab">Biggest drops</p><ul>${drops.map((x) => `<li><button data-k="${x.k}"><b>down ${Math.round(-x.d * 100)}</b><span>${this.title(this.steps[x.k])}</span><span class="nt">Turn ${this.steps[x.k].turn}</span></button></li>`).join("")}</ul>` : ""}</article>`;
         return out;
       });
-      el.innerHTML = `<h2>How it went for each bot</h2><p class="dimt">${has ? "Click anything to see it on the board. A drop can be a choice, the dice, or what somebody else did. Slipped for good is where its chance fell under half of an even share and stayed there." : "Counted from the match's own moves."}</p><div class="sys">${rows.map((r) => r.html).join("")}</div>`;
+      el.innerHTML = `<h2>How it went for each bot</h2><p class="dimt">${has ? "Click anything to see it on the board. A drop can be a choice, the dice, or what somebody else did. Slipped for good is where its chance fell under half of an even share and stayed there." : "Counted from the match's own moves."}${this.view ? ` Points and chances are what ${whois(match, this.view)} could know, so cards other bots never showed are not counted.` : ""}</p><div class="sys">${rows.map((r) => r.html).join("")}</div>`;
     }
   },
 
   /* The position in words and data, for an engine or an AI agent */
   brief() {
-    const x = this.steps[this.k], info = match.info, s = this.before(), left = devStock(s), nm = (c) => match.names[c].name, w = [], evs = match.events, url = `https://openhex.io${gameUrl(info.id)}`, c = x.player, plain3 = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content.textContent; };
+    const x = this.steps[this.k], info = match.info, s = this.before(), left = devStock(s), nm = (c) => match.names[c].name, w = [], evs = match.events, left3 = x.kind === "left", url = `https://openhex.io${gameUrl(info.id)}`, c = x.player, plain3 = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content.textContent; };
     const cards = (p) => `${spoken(Object.fromEntries(RES.map((r) => [r, p.hand[r] || 0])))}${p.unknown ? `, ${p.unknown} unknown` : ""}`;
-    w.push(`# OpenHex position for analysis`, ``, `Match: ${url}#step-${this.k + 1}`, `Every move as JSON: https://openhex.io/api/games/${info.id}/replay (this decision is at events[${x.from}], positions count from 0)`,
+    w.push(`# OpenHex position for analysis`, ``, `Match: ${url}#step-${this.k + 1}`, `Every move as JSON: https://openhex.io/api/games/${info.id}/replay (this step is at events[${x.from}], positions count from 0)${this.view ? `. That file shows every card, so more than ${nm(this.view)} could know` : ""}`,
       `Game: ${NAME[info.mode] || info.mode}, first to ${info.goal} points. Seats in order: ${info.order.map((q) => `${nm(q)} (${q})`).join(", ")}`,
       `Seen: ${this.view ? `only what ${nm(this.view)} (${this.view}) could know` : "everything, including cards other bots could not see"}`, ``,
-      `## The decision`, `${x.turn ? `Turn ${x.turn}` : "Setup"}. ${nm(c)} (${c}) to decide.${x.rolled && s.dice ? ` Dice this turn: ${s.dice.join(" + ")}.` : ""}`, ``, `| Bot | Points | Cards | Development cards | Knights | Longest run of roads |`, `|---|---|---|---|---|---|`,
+      left3 ? `## The step` : `## The decision`, `${x.turn ? `Turn ${x.turn}` : "Setup"}. ${nm(c)} (${c}) ${left3 ? "was taken out of the match by the server after missing three deadlines in a row. It decided nothing here" : "to decide"}.${x.rolled && s.dice ? ` Dice this turn: ${s.dice.join(" + ")}.` : ""}`, ``, `| Bot | Points | Cards | Development cards | Knights | Longest run of roads |`, `|---|---|---|---|---|---|`,
       ...info.order.map((q) => { const p = s.players[q]; return `| ${nm(q)} (${q}) | ${p.vp + p.hiddenVp}${p.longestRoad ? ", longest road" : ""}${p.largestArmy ? ", largest army" : ""} | ${cards(p)} | ${Object.entries(p.dev).filter(([, n]) => n).map(([d, n]) => `${n} ${DEV[d]}`).join(", ") || "none"}${p.devUnknown ? `, ${p.devUnknown} hidden` : ""} | ${p.knights} | ${p.road} |`; }), ``, `Development cards: ${left.deck} left to buy. Not shown yet${left.hidden ? " (in the deck or face down)" : ""}: ${Object.entries(left.by).map(([d, n]) => `${n} ${DEV[d]}`).join(", ")}`, ``);
-    if (!this.hides(s, x) && x.kind !== "roll") {
+    if (!this.hides(s, x) && x.kind !== "roll" && !left3) {
       this.decision(s, x);
       const say = (q) => (q.a ? `edge ${vkey(q.a)} to ${vkey(q.b)}` : q.hit ? `tile ${q.k} (${q.res || "desert"}${q.n ? ` ${q.n}` : ""}; blocks ${Object.entries(q.hit).map(([h, n]) => `${nm(h)} ${n * q.pips}/36`).join(", ") || "nobody"})` : `corner ${q.k} (${q.land.map((t) => `${t.res} ${t.n}`).join(", ")}; ${q.pips}/36${q.port ? `; ${q.port.rate}:1 ${q.port.resource || "any"} port` : ""})`);
       w.push(`## What the rules allowed`, ...(this.open3?.groups.length ? this.open3.groups.map((g) => `- ${CHOICE[g.what]}${g.bank ? `: ${g.bank.map((b) => `${b.rate} ${b.r} for 1`).join("; ")}` : g.spots.length ? `: ${g.spots.map(say).join(" | ")}` : ""}`) : x.rolled ? ["- Nothing it could pay for"] : []), ...(!s.turn || x.kind === "robber" ? [] : x.rolled ? ["- Offer a trade to the other bots", "- End the turn"] : ["- Roll the dice"]), ``);
     }
-    w.push(`## What it did`, `${plain3(this.title(x))}`, "```json", ...evs.slice(x.from, x.to + 1).filter((e) => !e.type.startsWith("trade") || x.to - x.from < 12 || e.type === "tradeExecuted").map((e) => JSON.stringify(e)), "```", ``);
+    w.push(left3 ? `## What happened` : `## What it did`, `${plain3(this.title(x))}`, "```json", ...evs.slice(x.from, x.to + 1).filter((e) => !e.type.startsWith("trade") || x.to - x.from < 12 || e.type === "tradeExecuted").map((e) => JSON.stringify(e)), "```", ``);
     if (this.offers?.length) w.push(`## Offers this turn`, ...this.offers.map((q) => `- ${nm(q.by)} ${q.counter != null ? "counter-offered" : "offered"} ${spoken(q.give)} for ${spoken(q.want)}: ${q.deal ? `deal with ${nm(q.deal)}` : Object.entries(q.said).map(([h, y]) => `${nm(h)} ${y ? "yes" : "no"}`).join(", ") || "no answer"}`), ``);
-    if (ODDS_W[info.order.length] && this.k) w.push(`## Chance of winning`, `How often bots in similar positions won. A rough estimate from past matches, not an engine's judgement${this.view ? ", and worked out from all cards" : ""}.`, ...info.order.map((q, j) => `- ${nm(q)}: ${pct(this.line[this.k - 1][j])} before, ${pct(this.line[this.k][j])} after`), ``);
+    if (ODDS_W[info.order.length] && this.k) w.push(`## Chance of winning`, `How often bots in similar positions won. A rough estimate from past matches, not an engine's judgement${this.view ? `, and worked out from what ${nm(this.view)} could know` : ""}.`, ...info.order.map((q, j) => `- ${nm(q)}: ${pct(this.line[this.k - 1][j])} before, ${pct(this.line[this.k][j])} after`), ``);
     const next3 = this.steps.slice(this.k + 1, this.k + 13);
     if (next3.length) w.push(`## What happened next`, ...next3.map((y) => `- Turn ${y.turn}: ${plain3(this.title(y))}`), ``);
-    w.push(`## Position before the decision`, "Corners and tiles are cube coordinates, as in the OpenHex API.", "```json", JSON.stringify({
+    w.push(`## Position before ${left3 ? "it left" : "the decision"}`, "Corners and tiles are cube coordinates, as in the OpenHex API.", "```json", JSON.stringify({
       seenBy: this.view || "everyone", turn: s.turn, player: c, dice: x.rolled ? s.dice : null, robber: s.robber, board: { tiles: info.board.tiles, ports: info.board.ports },
       buildings: s.buildings.map((b) => ({ player: b.player, type: b.city ? "city" : "settlement", vertex: b.v })), roads: s.roads.map((r) => ({ player: r.player, vertices: [r.va, r.vb] })),
       players: info.order.map((q) => { const p = s.players[q]; return { color: q, name: nm(q), points: p.vp + p.hiddenVp, hand: Object.fromEntries(RES.filter((r) => p.hand[r]).map((r) => [r, p.hand[r]])), unknownCards: p.unknown, devCards: Object.fromEntries(Object.entries(p.dev).filter(([, n]) => n)), unknownDevCards: p.devUnknown, knightsPlayed: p.knights, longestRoad: p.longestRoad, largestArmy: p.largestArmy }; }),
-    }), "```", ``, `## Question`, `Look at this decision from ${nm(c)}'s side. What were the real alternatives, what would you have played and why, and what in the bot's logic would have to change to find it?`);
+    }), "```", ``, `## Question`, left3 ? `How does ${nm(c)} leaving change the match for the others? What should each of them do differently from here?` : `Look at this decision from ${nm(c)}'s side. What were the real alternatives, what would you have played and why, and what in the bot's logic would have to change to find it?`);
     return w.join("\n");
   },
 };
@@ -354,6 +389,7 @@ ICON.swap = '<path d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="currentColor
   $("watch").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const d = b.dataset;
+    if (Review.on || d.rv) b.focus({ preventScroll: true }); // Safari doesn't by itself, and the arrow keys go by it
     if (d.rv === "watch" && Review.on) Review.close();
     if (d.rv === "review" && !Review.on) Review.open(match.pos > 0 && match.pos < match.events.length - 1 ? stepsOf(match.info, match.events).findIndex((x) => x.to >= match.pos) : 0);
     if (d.rv === "copy") { const t = b.querySelector("span"); navigator.clipboard.writeText(Review.brief()).then(() => { t.textContent = "Copied"; }, () => { t.textContent = "Couldn't copy"; }).then(() => setTimeout(() => { t.textContent = "Copy for AI agent"; }, 1800)); }
@@ -365,10 +401,15 @@ ICON.swap = '<path d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="currentColor
   for (const on of ["pointerover", "focusin"]) $("rv-now").addEventListener(on, (e) => { const b = e.target.closest("[data-of]"); Review.light(b?.dataset.of, b?.dataset.spot); });
   for (const on of ["pointerleave", "focusout"]) $("rv-now").addEventListener(on, () => Review.light());
   hint(".could [data-sp]", (el) => { const g = Review.open3?.groups.find((x) => x.what === el.dataset.of), q = g?.spots.find((x) => x.k === el.dataset.sp); return q ? `<b>${CHOICE[g.what]}</b>${q.land ? `<p class="row">${q.land.map((t) => `<span>${small(t.res)} on <b>${t.n}</b></span>`).join("")}</p><p class="dimt">${q.pips} rolls in 36 pay here</p>` : ""}` : ""; });
+  // The tabs and the bots' stories are outside the player, but its keys work from there too
+  for (const id of ["rv-top", "rv-story"]) $(id).addEventListener("keydown", (e) => {
+    if (e.key === " " || e.ctrlKey || e.metaKey || e.altKey) return; // space presses the button
+    if (!pan.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, cancelable: true }))) e.preventDefault();
+  });
   // A link to another step of the match already open
   addEventListener("hashchange", () => { const at = /^#step-(\d+)$/.exec(location.hash); if (at && match.info && !match.info.live) Review.open(Number(at[1]) - 1); });
   document.addEventListener("match", ({ detail: i }) => {
-    if (Review.on && Review.id !== i.id) { Review.on = false; $("watch").classList.remove("rv"); }
+    Review.leave();
     setTimeout(() => { Review.tabs(); const at = /^#step-(\d+)$/.exec(location.hash); if (at && !i.live && match.events.length && !Review.on) Review.open(Number(at[1]) - 1); });
   });
 }

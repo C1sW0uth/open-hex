@@ -21,9 +21,10 @@ from openhex import (
     Action, DiceMode, GameConfig, GameState, OpenHexEngine, PlayerColor, RobberMode,
     generate_standard_board, to_json,
 )
-from openhex.types import DevCard
+from openhex.types import DevCard, Resource
 from services.hidden_info import public_event
 from tests.test_three_player import Builder
+from tests.test_trading import main_phase
 
 PUBLIC = Path(__file__).resolve().parents[2] / "public"
 NODE = shutil.which("node")
@@ -169,6 +170,60 @@ class SameGameTest(unittest.TestCase):
             "bankTradeExecuted", "longestRoadAwarded", "largestArmyAwarded", "playerLeft", "gameWon"}, seen)
         for _, _, _, states in self.games:
             self.assertIsNotNone(states[-1]["winner"])
+
+
+# The pages' scripts share one scope; here each needs what the one before it declares
+DECIDE = """
+Object.assign(globalThis, require(process.argv[1]));
+RES = ["wood", "brick", "sheep", "wheat", "ore"];
+TERRAIN = { forest: "wood", hills: "brick", pasture: "sheep", fields: "wheat", mountains: "ore" };
+vkey = (v) => `${v.x},${v.y},${v.z}`;
+const d = require(process.argv[2]), { games, talk } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+console.log(JSON.stringify({
+  games: games.map(({ order, board, events }) => {
+    const s = newState(order, board);
+    for (const e of events) applyEvent(s, e);
+    return { steps: d.stepsOf({ order, board }, events).map((x) => [x.kind, x.player, x.from]), hit: [...new Set(d.robberSpots(s, d.mapOf(board), board, order[0], false).flatMap((q) => Object.keys(q.hit)))] };
+  }),
+  talk: talk.map((_, i) => offersOf(talk, 0, i).map((o) => [o.said, o.last])), runs: talk.map((_, i) => talkFrom(talk, i)),
+}));
+"""
+
+
+@unittest.skipIf(NODE is None, "Node.js is not installed")
+class DecisionsTest(unittest.TestCase):
+    def ask(self, games=(), talk=()):
+        out = subprocess.run([NODE, "-e", DECIDE, str(PUBLIC / "js/game.js"), str(PUBLIC / "js/decide.js")],
+                             input=json.dumps({"games": games, "talk": talk}), capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_a_bot_that_leaves_did_not_end_its_turn(self):
+        games = []
+        for seed, leaver, turn in ((5, PlayerColor.BLUE, 30), (6, PlayerColor.WHITE, 0)):
+            order, board, moves, _ = play(4, seed, leaver=leaver, turn=turn)
+            games.append({"order": order, "board": board, "events": [e for m in moves for e in m]})
+        for game, got in zip(games, self.ask(games)["games"]):
+            at = next(i for i, e in enumerate(game["events"]) if e["type"] == "playerLeft")
+            gone = game["events"][at]["player"]
+            self.assertEqual([x for x in got["steps"] if x[0] == "left"], [["left", gone, at]])
+            self.assertFalse([x for x in got["steps"] if x[1] == gone and x[2] > at])
+            self.assertEqual(sorted(got["hit"]), sorted(c for c in game["order"] if c != gone))
+
+    def test_an_answer_taken_back_is_no_answer(self):
+        engine, s, talk = OpenHexEngine(rng=random.Random(1)), main_phase(), []
+        red, blue, white = COLORS[:3]
+        for player, type_, fields in (
+                (red, "proposeTrade", {"offering": {Resource.WOOD: 1}, "requesting": {Resource.ORE: 1}}),
+                (blue, "acceptTrade", {"trade_id": 1}), (white, "rejectTrade", {"trade_id": 1}),
+                (blue, "withdrawTradeAnswer", {"trade_id": 1})):
+            result = engine.execute_action(s, Action(type=type_, player=player, **fields))
+            self.assertTrue(result.success, result.error)
+            s, talk = result.state, talk + [to_json(e) for e in result.events]
+        got = self.ask(talk=talk)
+        self.assertEqual(got["talk"][2], [[{"blue": True, "white": False}, 2]])
+        self.assertEqual(got["talk"][3], [[{"white": False}, 3]])
+        self.assertEqual(got["runs"], [0, 0, 0, 0])   # one haggle, not cut in two
 
 
 @unittest.skipIf(NODE is None, "Node.js is not installed")

@@ -537,7 +537,7 @@ class Match {
     box.innerHTML = `<i class="mark" aria-hidden="true"></i>${s.order.map((c) => `<article class="pl" data-c="${esc(c)}" style="--c:${pcol(c)}">
       <a class="nm" href="${botUrl(this.names[c]?.botId || "")}">${nm(c)}</a>
       <div class="vp"><b></b><small>/${Number(this.info.goal)}</small></div>
-      <p class="tags"><span class="t-road"></span><span class="t-army"></span></p>
+      <p class="tags"><span class="t-army"></span><span class="t-road"></span></p>
       <button class="seat" data-seat="${esc(c)}" aria-pressed="false" aria-label="Watch from ${nm(c)}'s seat">${icon("eye")}</button>
       <div class="hand" role="img"></div></article>`).join("")}`;
     for (const el of box.querySelectorAll(".pl")) {
@@ -585,13 +585,9 @@ class Match {
           }
         }
       }
-      const tag = (q, held, text, n) => { const x = el.querySelector(q); x.classList.toggle("held", held); x.textContent = n ? text : ""; };
-      tag(".t-road", p.longestRoad, p.longestRoad ? `Longest road ${p.road}` : `Road ${p.road}`, p.road);
-      const army = el.querySelector(".t-army");
-      army.classList.toggle("held", p.largestArmy);
-      army.innerHTML = icon("army") + p.knights;
-      army.setAttribute("aria-label", (p.largestArmy ? "Largest army, " : "") + plural(p.knights, "knight"));
-      army.title = army.getAttribute("aria-label");
+      const tag = (q, held, art, n, says) => { const x = el.querySelector(q); x.classList.toggle("held", held); x.innerHTML = `${icon(art)}<b>${n}</b>`; x.setAttribute("aria-label", says); x.title = says; };
+      tag(".t-army", p.largestArmy, "army", p.knights, `${p.largestArmy ? "Largest army, " : ""}${plural(p.knights, "knight")}`);
+      tag(".t-road", p.longestRoad, "roads", p.road, `${p.longestRoad ? "Longest road" : "Road"}, ${p.road} long`);
       el.classList.toggle("gone", p.left);
       el.classList.toggle("won", s.winner === c);
     }

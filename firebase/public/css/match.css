@@ -92,18 +92,18 @@ main {overflow-x:clip}
 /* A window wider than it is tall: board, hands and log side by side, so the board gets the full height.
    The later sizes are the same shape on the monitors where the page is enlarged */
 @media(min-width:1201px) and (max-height:1080px),(min-width:2200px) and (max-height:1350px),(min-width:2900px) and (min-height:1400px) and (max-height:2050px) {
- .m-play:not(.rv) .pan.live {--rest:266px;grid-template-columns:minmax(0,calc(var(--b) + 12px)) 280px minmax(300px,1fr);grid-template-rows:auto 1fr auto}
+ .m-play:not(.rv) .pan.live {--rest:266px;grid-template-columns:minmax(0,calc(var(--b) + 12px)) 280px minmax(300px,1fr);grid-template-rows:auto auto 1fr auto}
  .m-play:not(.rv) .pan.live :is(.side,.dock) {display:contents}
- .m-play:not(.rv) .pan.live .water {grid-area:2/1/4/2;margin-bottom:56px}
- .m-play:not(.rv) #controls {grid-area:2/1/4/2;align-self:end}
- .m-play:not(.rv) #players {grid-area:2/2}
- .m-play:not(.rv) .side #bank {grid-area:3/2;align-self:end;margin:0}
- .m-play:not(.rv) .feed {grid-area:2/3}
- .m-play:not(.rv) #race {display:block;grid-area:3/3;align-self:end;min-width:0}
+ .m-play:not(.rv) .pan.live .water {grid-area:2/1/5/2;margin-bottom:56px}
+ .m-play:not(.rv) #controls {grid-area:2/1/5/2;align-self:end}
+ .m-play:not(.rv) #players {grid-area:3/2/5/3}
+ .m-play:not(.rv) .side #bank {grid-area:2/2;margin:0}
+ .m-play:not(.rv) .feed {grid-area:2/3/4/4}
+ .m-play:not(.rv) #race {display:block;grid-area:4/3;align-self:end;min-width:0}
  .m-play:not(.rv) .lap {grid-template-columns:104px minmax(0,1fr) 16px;gap:8px}
  .m-play:not(.rv) .race-h>:first-child {display:none}
 }
-@media(min-width:1201px) and (max-height:800px) {.m-play:not(.rv) #race {display:none}.m-play:not(.rv) .feed {grid-area:2/3/4/4}}
+@media(min-width:1201px) and (max-height:800px) {.m-play:not(.rv) #race {display:none}.m-play:not(.rv) .feed {grid-area:2/3/5/4}}
 @media(max-width:820px) {
  .m-head {padding-block:24px 20px}.m-head h1 {font-size:var(--title)}
  .m-play .pan.live {grid-template-columns:minmax(0,1fr)}

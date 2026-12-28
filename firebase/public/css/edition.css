@@ -27,6 +27,14 @@ nav.main a.on,nav.main a:hover {color:var(--ink)}
 .primary {display:inline-flex;align-items:center;gap:24px;background:var(--brand);color:var(--bg);padding:12px 20px;margin-top:32px;border-radius:var(--r);font-weight:600;transition:background var(--time)}
 .primary:hover {background:var(--ink)}
 .lab {font:600 var(--label)/1.25 var(--font);letter-spacing:.08em}
+.seat[aria-pressed=true] {background:light-dark(#f6e3b4,#4a3a12)}
+/* The other matches being played, under the introduction */
+#livelist {min-width:0}#livelist:empty {display:none}
+#livelist h2 {margin-bottom:8px}
+#livelist a {display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;min-height:44px;padding-block:10px;border-top:1px solid var(--line);font-size:var(--detail)}
+#livelist i {translate:0 -1px}
+#livelist b {font-weight:500;overflow-wrap:anywhere;transition:transform var(--time)}#livelist a:hover b {transform:translateX(4px)}
+#livelist span {color:var(--dim)}#livelist a:hover {border-color:var(--brand)}
 #leaders {margin-top:auto;padding-top:48px;width:100%}
 #leaders h2 {margin-bottom:16px}
 #leaders a {display:grid;grid-template-columns:80px 1fr auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding-block:16px}
@@ -69,6 +77,11 @@ nav.main a.on,nav.main a:hover {color:var(--ink)}
 @media(min-width:1201px) {
  .hero {grid-template-columns:minmax(0,32fr) minmax(0,68fr);gap:40px;padding-top:32px}
  .hero h1 {text-wrap:initial}
+ /* The left column: the introduction, the other live matches, and the leaders at the foot */
+ .hero {gap:0 40px;grid-template-rows:auto auto 1fr}
+ .hero .pan.live {grid-area:1/2/4/3}
+ #leaders {align-self:end}
+ #livelist {margin:32px 0 0 -5px;padding-left:5px;max-height:300px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--up) transparent}
  .sub {max-width:30ch}
 }
 @media(max-width:520px) {
@@ -154,7 +167,7 @@ summary:hover {color:var(--ink)}
 /* Review refinements */
 #tip,#winner {background:var(--pan);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:var(--r)}
 #tip,.names a,.tick span,.tip,.ends,.even span,.note,select {font-size:var(--detail)}
-.gl,.tip,.cross span,#controls button,#livelist a,.tabs .gl {border-radius:var(--r)}
+.gl,.tip,.cross span,#controls button,.tabs .gl {border-radius:var(--r)}
 #tip,.duel i,.seat,.seat .ic,.mark,.water,.tip,.more,.watch,.tabs button {transition-duration:180ms;transition-timing-function:ease-out}
 #rank .scroll {overscroll-behavior-inline:contain}
 #rank .chart {min-width:calc(48px + var(--n)*80px)}
@@ -198,7 +211,7 @@ summary:hover {color:var(--ink)}
 }
 /* Tablet introduction, compact header and restrained interface motion */
 @media(min-width:821px) and (max-width:1200px) {
- .hero .intro {display:grid;grid-template-columns:1fr 1fr;gap:16px 40px;align-items:center}
+ .hero>div.intro {display:grid;grid-template-columns:1fr 1fr;gap:16px 40px;align-items:center}
  .intro h1 {grid-row:span 2}
  .intro .sub,.intro .primary {margin:0;justify-self:start}
  .intro .sub {align-self:end}
@@ -408,7 +421,7 @@ footer a:hover {color:var(--ink);text-decoration:underline;text-underline-offset
  #watch:not(.rv) #state {order:4;min-height:24px;gap:4px 14px;padding-inline:4px}
  #watch:not(.rv) #state .more {min-height:24px}
  #now {min-height:38px;padding:4px 10px 0;font-size:var(--detail);line-height:17px}#now .rc.sm {width:15px;height:19px}#now .sm .ic {width:13px;height:13px}
- #players {order:2}#controls {order:3}#race {order:5;margin-top:8px}#livelist {order:6}.side .feed {order:7}
+ #players {order:2}#controls {order:3}#race {order:5;margin-top:8px}.side .feed {order:7}
  .side #bank {order:1;display:flex;gap:10px;margin:0;padding:5px 8px 6px}
  #bank>div {flex:1;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px 3px;justify-items:stretch}
  #bank>div>:first-child {grid-column:1/-1;font-size:11px;line-height:14px}#bank small {display:inline;margin-left:5px;font-size:11px}

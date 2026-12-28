@@ -551,7 +551,8 @@ class Match {
     for (const h of document.querySelectorAll("#players .hand,#tray .hand")) h.replaceChildren();
     $("tray").hidden = !this.seat;
     $("seated").innerHTML = this.seat ? `Watching as ${this.name(c)}` : "";
-    for (const b of document.querySelectorAll("#players [data-seat]")) b.setAttribute("aria-pressed", b.dataset.seat === this.seat);
+    // An open eye where every card is seen, a crossed one where some are now face down
+    for (const b of document.querySelectorAll("#players [data-seat]")) { b.setAttribute("aria-pressed", b.dataset.seat === this.seat); b.innerHTML = icon(this.seat && b.dataset.seat !== this.seat ? "shut" : "eye"); }
     // Everything so far, over again through these eyes, the race and the timeline too
     const at = this.pos, all = this.events.splice(0);
     Object.assign(this, { series: [], parts: [], turns: [], head: newState(this.info.order, this.info.board) });
@@ -826,8 +827,8 @@ async function recent(n) {
   if (!match.info) pick();
 }
 function drawLive() {
-  $("livelist").innerHTML = liveGames.filter((g) => g.id !== match.info?.id)
-    .map((g) => `<a href="${gameUrl(g.id)}" data-live="${esc(g.id)}"><i></i><span>Live now: ${g.players.map((p) => esc(p.name)).join(" v ")}</span></a>`).join("");
+  const others = liveGames.filter((g) => g.id !== match.info?.id);
+  $("livelist").innerHTML = others.length ? `<h2 class="lab">${match.info?.live ? "Also live" : "Live now"}</h2>${others.map((g) => `<a href="${gameUrl(g.id)}" data-live="${esc(g.id)}"><i></i><b>${g.players.map((p) => esc(p.name)).join(" v ")}</b><span>${esc(NAME[g.mode] || g.mode)}</span></a>`).join("")}` : "";
 }
 async function pick() {
   if (!OWN_PAGE && !chosen) {

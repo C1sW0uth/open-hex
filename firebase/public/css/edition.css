@@ -5,7 +5,7 @@
   --line:light-dark(#cfd5d1,#393f3c); --ink:light-dark(#141716,#f5f5ed);
   --dim:light-dark(#505b55,#b3bdb7); --brand:light-dark(#176348,#a6e3c4);
   --accent:light-dark(#91440e,#ffbe85); --focus:var(--brand);
-  --v1:var(--brand); --v3:var(--brand); --v4:var(--brand); --ok:var(--brand);
+  --v1:var(--brand); --v3:var(--brand); --v4:var(--brand); --ok:var(--brand); --live:light-dark(#cf3327,#ff5a4d);
   --cta:var(--brand); --cta-ink:var(--bg); --r:8px;
   --shadow:0 8px 32px #0002; --time:180ms ease-out;
   --label:12px; --detail:14px; --body:16px; --lead:20px; --title:40px; --hero:64px;
@@ -29,15 +29,14 @@ nav.main a.on,nav.main a:hover {color:var(--ink)}
 .lab {font:600 var(--label)/1.25 var(--font);letter-spacing:.08em}
 .seat[aria-pressed=true] {background:light-dark(#f6e3b4,#4a3a12)}
 /* The other matches being played, under the introduction */
-#livelist {min-width:0}#livelist:empty {display:none}
-#livelist h2 {margin-bottom:8px}
-#livelist a {display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;min-height:44px;padding-block:10px;border-top:1px solid var(--line);font-size:var(--detail)}
+#livelist,#leaders {min-width:0;padding:12px 14px 4px;background:var(--pan);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 10px 24px -14px #0008}
+:is(#livelist,#leaders):empty {display:none}
+:is(#livelist,#leaders) h2 {margin-bottom:8px}
+#livelist a {display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:4px 10px;align-items:baseline;min-height:44px;padding-block:10px;border-top:1px solid var(--line);font-size:var(--detail);line-height:1.4}
 #livelist i {translate:0 -1px}
 #livelist b {font-weight:500;overflow-wrap:anywhere;transition:transform var(--time)}#livelist a:hover b {transform:translateX(4px)}
 #livelist span {color:var(--dim)}#livelist a:hover {border-color:var(--brand)}
-#leaders {margin-top:auto;padding-top:48px;width:100%}
-#leaders h2 {margin-bottom:16px}
-#leaders a {display:grid;grid-template-columns:80px 1fr auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding-block:16px}
+#leaders a {display:grid;grid-template-columns:80px 1fr auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding-block:7px;font-size:var(--detail);line-height:1.4}
 #leaders span {color:var(--dim);font-size:var(--detail)}
 #leaders b {overflow-wrap:anywhere}
 #leaders strong,.more,.watch {color:var(--brand);font-weight:500}
@@ -77,11 +76,13 @@ nav.main a.on,nav.main a:hover {color:var(--ink)}
 @media(min-width:1201px) {
  .hero {grid-template-columns:minmax(0,32fr) minmax(0,68fr);gap:40px;padding-top:32px}
  .hero h1 {text-wrap:initial}
- /* The left column: the introduction, the other live matches, and the leaders at the foot */
+ /* The left column: the introduction, the other live matches, and the leaders */
  .hero {gap:0 40px;grid-template-rows:auto auto 1fr}
  .hero .pan.live {grid-area:1/2/4/3;align-self:start}
- #leaders {align-self:end}
- #livelist {margin:32px 0 0 -5px;padding-left:5px;max-height:300px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--up) transparent}
+ #leaders {align-self:start;margin-top:12px}
+ #livelist a {min-height:0;padding-block:7px}
+ .hero .sub {margin-top:16px}.hero .primary {margin-top:20px}.hero .tally {margin-top:14px}
+ #livelist {margin-top:8px;max-height:240px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--up) transparent}
  .sub {max-width:30ch}
 }
 @media(max-width:520px) {

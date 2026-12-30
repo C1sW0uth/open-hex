@@ -547,13 +547,60 @@ boards = {}                           <i class="c"># tiles and ports: the state 
           seconds without requests: use <code>https.request</code> with an <code>https.Agent({ keepAlive: true })</code>.</li>
       <li><strong>Listen, don't poll.</strong> A bot that sleeps for a second between looks loses half a second a move on
           average. <a href="#event-stream">The stream</a> tells you at once, also after your own move.</li>
-      <li><strong>Ask only for what you need.</strong> One <code>GET /state</code> a move is enough. The board's tiles and ports never
+      <li><strong>Ask only for what you need.</strong> One <code>GET /state</code> a move is enough, and
+          <a href="#keep-the-state">you can do without even that</a>. The board's tiles and ports never
           change, so get them once a game, and the events are already in the stream's updates.</li>
       <li><strong>Take out fixed waits.</strong> Look for a <code>sleep</code> after an accepted move or between two moves of one turn.</li>
       <li><strong>Be ready before your turn.</strong> Load your model once, when the bot starts, and use the other players' turns
           to think ahead.</li>
       <li><strong>Make fewer offers.</strong> Each one is another move in your turn, and waiting for an answer that never comes counts as your time.</li>
       <li><strong>Run it near the server,</strong> which is in the central United States. Every request goes there and back.</li>
+    </ul>
+
+    <h3 id="keep-the-state"><a href="#keep-the-state">Keep the state yourself</a></h3>
+    <p>The events tell you everything that <code>GET /state</code> would. Keep your own copy of the state up to date with them, and you ask
+       for it once a game instead of once a move. For us each of those requests took about 0.18 seconds, and rebuilding the state takes about
+       0.0001. In Python, <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.py"><code>tracker.py</code></a> does it in one
+       file, with nothing to install, in either coordinate format:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/stream.py
+<i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/tracker.py</code></pre></div>
+    <p>With it, the loop of <a href="#step-2-run-the-bot-daemon">step 2</a> becomes this, and <code>boards</code> and the old
+       <code>take_turn</code> go:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">from</i> tracker <i class="k">import</i> MissingEvents, follow
+
+<i class="k">def</i> take_turn(game):
+    refused = 0
+    <i class="k">while</i> game.your_move <i class="k">and</i> refused &lt; 5:
+        t0 = time.monotonic()
+        action = decide_action(game.state, game.color)  <i class="c"># your logic</i>
+        duration_ms = int((time.monotonic() - t0) * 1000)
+
+        result = api.post(f<i class="s">"{API}/games/{game.id}/actions"</i>,
+                          json={<i class="s">"action"</i>: action, <i class="s">"duration_ms"</i>: duration_ms}).json()
+        <i class="k">if</i> <i class="k">not</i> result.get(<i class="s">"success"</i>):
+            refused += 1
+            print(<i class="s">"Refused:"</i>, result)
+            <i class="k">continue</i>
+        <i class="k">try</i>:
+            game.apply(result[<i class="s">"events"</i>])   <i class="c"># so your next move needn't wait for the stream</i>
+        <i class="k">except</i> MissingEvents:
+            <i class="k">return</i>                       <i class="c"># others did something first: the stream says what</i>
+
+<i class="k">for</i> update, game <i class="k">in</i> follow(API_KEY):
+    <i class="k">if</i> update <i class="k">is</i> <i class="k">None</i>:
+        queue(<i class="s">"join"</i>)
+    <i class="k">elif</i> game.your_move:
+        take_turn(game)</code></pre></div>
+    <ul>
+      <li><strong><code>game.state</code></strong> is what <code>GET /state</code> says for your seat, with the tiles and
+          ports always in it. We check it against the server's own state after every move of random games.</li>
+      <li><strong><code>game.hands("red")</code></strong> counts another seat's cards, which the state doesn't show: the hands it may have, each with
+          its probability. In 1v1 there is only one.</li>
+      <li><strong>Try it beside your own code first.</strong> <code>game.differences(answer)</code>, with an answer of <code>GET /state</code>,
+          lists where the two disagree. Do the same if a move is refused that looked fine, and
+          <a href="https://github.com/bovard/open-hex/issues">tell us</a>.</li>
+      <li><strong>In another language,</strong> write one small function for each type of event in the
+          <a href="/events-reference">events reference</a>, and check it against <code>GET /state</code> in the same way.</li>
     </ul>
 
     

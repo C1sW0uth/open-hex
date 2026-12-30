@@ -37,7 +37,7 @@ function show(t) {
   $("panel").innerHTML = `<nav class="pills" aria-label="Which bots" style="margin-top:16px">${FILTERS.map(([k, l]) => pill(address(mode, k), k === filter, l)).join("")}</nav>
     <div class="scroll wide" tabindex="0" role="group" aria-label="The rankings; scroll sideways for more columns"><table><thead><tr class="lab"><th>Bot</th>${cols.map(([k, l]) => `<th><button data-s="${k}" aria-pressed="${k === sort}">${l}</button></th>`).join("")}<th>Joined</th><th>Last played</th></tr></thead><tbody id="rows"></tbody></table></div>
     <p class="note">± is how far a rating could be off. Bots with fewer than 20 rated games are provisional and have no rank yet.
-      Turn time is how long a bot takes over one of its own turns, all moves together, on average. The server measures it, so it includes the network and any wait for an answer that never comes. Counted since December 30, 2026. Select a time to see the bot's fastest and slowest turn, counted since December 31. <a href="/guide#faster">Make your bot faster</a>.</p>
+      Turn time is how long a bot takes over one of its own turns, all moves together, on average. The server measures it, so it includes the network and any wait for an answer that never comes. Counted since December 30, 2026. Select a time to see the bot's fastest and slowest turn. <a href="/guide#faster">Make your bot faster</a>.</p>
     ${charted.length > 1 && !t.quiet ? `<details><summary>Rating chart and uncertainty</summary>${chart({ ...t, bots: charted.slice(0, 15) })}</details>` : ""}`;
   const rows = () => {
     const q = $("find").value.trim().toLowerCase(), found = list.filter((b) => b.name.toLowerCase().includes(q));

@@ -211,15 +211,16 @@ function glide(box, item, home) {
 document.querySelectorAll("nav.main").forEach((n) => glide(n, "a", "a.on"));
 document.querySelectorAll(".btn").forEach((b) => { b.innerHTML = `<span data-t="${esc(b.textContent)}">${esc(b.textContent)}</span>`; });
 
-/* For bot owners, on every page until they close it: polling has been limited since 2026-12-27
-   (firebase/functions/services/asking.py). Once the bots have moved, delete this and .switch in edition.css */
+/* For bot owners, on every page until they close it: offers are limited, and may have an any card, from
+   2027-01-01 20:00 UTC (TRADE_RULES_FROM in firebase/functions/config.py). Some time after that, delete
+   this and .switch in edition.css */
 (() => {
-  try { if (localStorage.getItem("stream-notice") === "closed") return; } catch {}
+  try { if (localStorage.getItem("trade-notice") === "closed") return; } catch {}
   const el = document.createElement("aside");
   el.className = "switch"; el.setAttribute("aria-label", "Notice for bot owners");
-  el.innerHTML = `<div class="in"><p><b>Run a bot? Polling is now limited.</b> Switch to the event stream so your bot isn't slowed down. <a href="/guide#move-from-polling">How to switch</a></p>
+  el.innerHTML = `<div class="in"><p><b>Run a bot? Trading changes on January 1, 20:00 UTC.</b> Each game starts with 30 offers, plus 1 each turn, and offers can ask for any card. <a href="/guide#any-card">What changes</a></p>
     <button type="button" aria-label="Close this notice"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></svg></button></div>`;
-  el.querySelector("button").onclick = () => { el.remove(); try { localStorage.setItem("stream-notice", "closed"); } catch {} };
+  el.querySelector("button").onclick = () => { el.remove(); try { localStorage.setItem("trade-notice", "closed"); } catch {} };
   document.querySelector("header").before(el);
 })();
 

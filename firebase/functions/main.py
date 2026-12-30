@@ -634,6 +634,7 @@ def submit_action(bot, game_id):
     result = process_action(game_id, bot["botId"], action_dict, duration_ms=duration_ms)
     if result["success"]:
         asking.moved(bot["botId"])
+    if result["success"] or result.get("out_of_offers"):
         sending.moves.give_back(bot["botId"])
 
     # Convert response events

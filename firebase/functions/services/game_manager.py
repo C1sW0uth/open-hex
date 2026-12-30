@@ -19,7 +19,7 @@ from openhex import (
     Action, DiceMode, GameConfig, GameState, OpenHexEngine, PlayerColor,
     RobberMode, generate_standard_board, to_json, from_json,
 )
-from openhex.engine import is_player_trade
+from openhex.engine import NO_OFFERS_LEFT, is_player_trade
 from openhex.json_codec import _action_from_json, _action_to_json, _event_to_json, _config_from_json, _board_from_json, _event_from_json, game_log_to_json, resolve_action_indices
 
 import config as cfg
@@ -123,7 +123,7 @@ def create_game(mode: str, bot_ids: list[str], seed: int | None = None) -> str:
         )
         colors = [PlayerColor.RED, PlayerColor.BLUE, PlayerColor.WHITE, PlayerColor.ORANGE]
 
-    if _now_iso() >= cfg.OFFERS_LIMITED_FROM:
+    if _now_iso() >= cfg.TRADE_RULES_FROM:
         game_config.offer_bank, game_config.offer_increment = cfg.OFFER_BANK, cfg.OFFER_INCREMENT
 
     rng = random.Random(seed)
@@ -311,9 +311,17 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
         engine = OpenHexEngine(rng=_engine_rng(engine_seed, action_count))
         result = engine.execute_action(state, action)
 
-        if not result.success:
-            return {"success": False, "events": [], "error": result.error,
+        if (action.offering_any or action.requesting_any) and _now_iso() < cfg.TRADE_RULES_FROM:
+            return {"success": False, "events": [], "error": f"Any-card offers start at {cfg.TRADE_RULES_FROM}",
                     "_log": ("fail", action_dict_copy, seat_name)}
+        if not result.success:
+            # A bot that goes through a list of offers after its last one gets the
+            # same answer to each. On its own turn, which its deadline ends, they
+            # neither count as refused moves (it would wait its turn away) nor go
+            # in the log.
+            out = (result.error or "").startswith(NO_OFFERS_LEFT) and state.current_player == action.player
+            return {"success": False, "events": [], "error": result.error, "out_of_offers": out,
+                    "_log": None if out else ("fail", action_dict_copy, seat_name)}
 
         new_state = result.state
         new_action_count = action_count + 1
@@ -453,7 +461,8 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
         _update_head_to_head(game_id)
         _save_replay_to_gcs(game_id)
 
-    return {"success": result["success"], "events": result["events"], "error": result["error"]}
+    return {"success": result["success"], "events": result["events"], "error": result["error"],
+            **({"out_of_offers": True} if result.get("out_of_offers") else {})}
 
 
 # ---------------------------------------------------------------------------

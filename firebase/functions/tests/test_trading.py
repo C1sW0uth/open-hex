@@ -390,11 +390,13 @@ class Answers(TradeCase):
         self.assertEqual(events[-1]["reason"], "allRejected")
         self.assertEqual(s.trades, [])
 
-    def test_two_player_game_closes_on_the_one_rejection(self):
-        s, tid = self.offer(main_phase(colors=(RED, BLUE)))
-        s, events = self.act(s, BLUE, "rejectTrade", trade_id=tid)
-        self.assertEqual(events[-1], {"type": "tradeCancelled", "player": "red",
-                                      "tradeId": tid, "reason": "allRejected"})
+    def test_no_offers_in_a_two_player_game(self):
+        s = main_phase(colors=(RED, BLUE))
+        for terms in ({"requesting": {ORE: 1}}, {"requesting_any": True}):
+            self.assertIn("No trading between players in 1v1",
+                          self.refused(s, RED, "proposeTrade", offering={WOOD: 1}, **terms))
+        s.get_player(RED).hand = {WOOD: 4}
+        s, _ = self.act(s, RED, "tradeWithBank", offering={WOOD: 4}, requesting={ORE: 1})
 
     def test_cancel(self):
         s, tid = self.offer(main_phase())

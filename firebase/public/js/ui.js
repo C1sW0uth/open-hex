@@ -218,7 +218,7 @@ document.querySelectorAll(".btn").forEach((b) => { b.innerHTML = `<span data-t="
   try { if (localStorage.getItem("trade-notice") === "closed") return; } catch {}
   const el = document.createElement("aside");
   el.className = "switch"; el.setAttribute("aria-label", "Notice for bot owners");
-  el.innerHTML = `<div class="in"><p><b>Run a bot? Trading changes on December 31, 20:00 UTC.</b> Each game starts with 30 offers, plus 1 each turn, and offers can include a wildcard (any card). <a href="/guide#any-card">What changes</a></p>
+  el.innerHTML = `<div class="in"><p><b>Run a bot? Trading changes on December 31, 20:00 UTC.</b> In 3- and 4-player games each bot starts with 30 offers, plus 1 each turn, and offers can include a wildcard (any card). <a href="/guide#any-card">What changes</a></p>
     <button type="button" aria-label="Close this notice"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></svg></button></div>`;
   el.querySelector("button").onclick = () => { el.remove(); try { localStorage.setItem("trade-notice", "closed"); } catch {} };
   document.querySelector("header").before(el);

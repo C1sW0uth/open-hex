@@ -234,7 +234,7 @@ A game configuration defines the rules and parameters for a game.
 | `numPlayers` | integer | 4 | Number of players (2-4) |
 | `robberMode` | string | `"normal"` | Robber placement rules |
 | `offerBank` | integer | none | Offers each player starts with (section 7, Trading). Absent: no limit |
-| `offerIncrement` | integer | 1 | Offers a player gets at the start of each of its turns, with `offerBank` |
+| `offerIncrement` | integer | 1 | Offers a player gets at the start of each of its own turns, with `offerBank` |
 | `diceMode` | string | `"random"` | Dice rolling method |
 | `maxSettlements` | integer | 5 | Max settlements per player |
 | `maxCities` | integer | 4 | Max cities per player |
@@ -608,7 +608,7 @@ Every close other than execution produces a `tradeCancelled` event with a `reaso
 
 **Any card (wildcard offers).** One side of an offer, not both, may have a card of any kind, alone or beside others: `requestingAny: true` or `offeringAny: true`, exactly one card. For `offeringAny` the creator MUST hold, besides `offering`, another card of a kind it doesn't request. The offer doesn't say which card, so it can be neither accepted nor executed: the other seats reject it or counter it, and the current player answers a counter-offer that has one with a new offer. In every other way it is an offer like any other. This follows colonist.io. The ladder takes them from December 31, 2026, 20:00 UTC.
 
-**How many offers.** With `offerBank` in the config, a player may make that many offers in the game, and gets `offerIncrement` more at the start of each of its turns, before the roll and from its first turn on. Unused offers are kept, without a ceiling, as time is on a chess clock. Every accepted `proposeTrade` uses one, counter-offers included; refused ones, answers, `confirmTrade`, `cancelTrade` and bank trades use none. What is left is public (`offersLeft` of each player). With none left, `proposeTrade` fails and everything else goes on as before. Without `offerBank` there is no limit. On the ladder, 3- and 4-player games that begin from December 31, 2026, 20:00 UTC have a bank of 30 and an increment of 1.
+**How many offers.** With `offerBank` in the config, a player may make that many offers in the game, and gets `offerIncrement` more at the start of each of its own turns (not other players'), before the roll and from its first turn on. Unused offers are kept, without a ceiling, as time is on a chess clock. Every accepted `proposeTrade` uses one, counter-offers included; refused ones, answers, `confirmTrade`, `cancelTrade` and bank trades use none. What is left is public (`offersLeft` of each player). With none left, `proposeTrade` fails and everything else goes on as before. Without `offerBank` there is no limit. On the ladder, 3- and 4-player games that begin from December 31, 2026, 20:00 UTC have a bank of 30 and an increment of 1.
 
 A server that times moves counts the trading between two moves as one action: no trade action, by any seat, restarts a per-move deadline (the ladder's 60 seconds) or clears a timeout strike, so trading cannot keep a turn alive.
 

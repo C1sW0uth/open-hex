@@ -42,6 +42,8 @@ API_BASE = "https://openhex.io"
 
 RETRY_DELAYS = [1, 2, 5, 10, 30]  # seconds between retries
 
+HTTP = requests.Session()   # keeps its connection open: a new one for every request takes twice as long
+
 
 def _request_with_retry(method: str, url: str, retries: int = 5, **kwargs) -> requests.Response:
     """HTTP request with exponential backoff when asked to wait (429) and on transient errors (502/503/504, timeouts)."""
@@ -49,7 +51,7 @@ def _request_with_retry(method: str, url: str, retries: int = 5, **kwargs) -> re
     last_exc = None
     for attempt in range(retries + 1):
         try:
-            r = requests.request(method, url, **kwargs)
+            r = HTTP.request(method, url, **kwargs)
             if r.status_code in (429, 502, 503, 504) and attempt < retries:
                 delay = RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)]
                 print(f"  HTTP {r.status_code} from {url.split('/')[-1]}, retry in {delay}s...", flush=True)
@@ -157,13 +159,13 @@ class BotClient:
         self.headers = {"Authorization": f"Bearer {api_key}"}
 
     def join_queue(self):
-        r = requests.post(f"{API_BASE}/api/queue/join",
+        r = HTTP.post(f"{API_BASE}/api/queue/join",
                           json={"mode": "1v1"}, headers=self.headers, timeout=30)
         if r.status_code not in (200, 409):   # 409: it is in the queue already
             print(f"  Queue: HTTP {r.status_code} {r.text[:200]}", flush=True)
 
     def leave_queue(self):
-        requests.post(f"{API_BASE}/api/queue/leave", json={"mode": "1v1"}, headers=self.headers, timeout=10)
+        HTTP.post(f"{API_BASE}/api/queue/leave", json={"mode": "1v1"}, headers=self.headers, timeout=10)
 
     def get_state(self, game_id: str) -> dict:
         r = _request_with_retry("GET", f"{API_BASE}/api/games/{game_id}/state",

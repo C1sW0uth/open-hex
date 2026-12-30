@@ -134,7 +134,7 @@ const Review = {
   see(c, quiet) {
     this.stop(); this.view = c;
     const m = match, evs = c ? through(this.full, c) : this.full;
-    Object.assign(m, { events: [], series: [], parts: [], turns: [], head: newState(m.info.order, m.info.board), state: newState(m.info.order, m.info.board), pos: -1 });
+    Object.assign(m, { events: [], series: [], parts: [], turns: [], head: newState(m.info.order, m.info.board, m.info.offers), state: newState(m.info.order, m.info.board, m.info.offers), pos: -1 });
     m.push(evs); this.judge(evs);
     if (!quiet) this.go(this.k); else m.seek(this.steps[this.k].to);
   },

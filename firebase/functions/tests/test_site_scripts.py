@@ -152,6 +152,48 @@ class SameGameTest(unittest.TestCase):
     def test_a_spectator_agrees_with_the_engine(self):
         self.check(public_event, full=False)
 
+    def test_the_offers_each_bot_has_left(self):
+        games = []
+        for seats, leaver in ((2, None), (4, None), (4, PlayerColor.WHITE)):
+            rnd, engine, board = random.Random(seats), OpenHexEngine(rng=random.Random(9)), generate_standard_board(9)
+            s = GameState.new_game(GameConfig(num_players=seats, offer_bank=3, offer_increment=1), board, COLORS[:seats])
+            builder, events, left = Builder(OpenHexEngine(), board), [], []
+            while s.winner is None and len(events) < 900:
+                player = s.players_to_act()[0]
+                action = builder.move(s, player)
+                if s.trades and rnd.random() < .5:
+                    action = Action(type="rejectTrade", player=rnd.choice([c for c in s.seats_in_play() if c != s.current_player]),
+                                    trade_id=s.trades[0].trade_id)
+                    if rnd.random() < .6:
+                        action = Action(type="proposeTrade", player=action.player, counter_to=action.trade_id,
+                                        offering={Resource.ORE: 1}, requesting={Resource.WOOD: 1})
+                elif s.dice and not s.pending_action:
+                    hand = [r for r, n in s.get_player(player).hand.items() if n]
+                    if hand and rnd.random() < .7:
+                        action = Action(type="proposeTrade", player=player, offering={hand[0]: 1}, requesting_any=True)
+                if leaver and s.turn_number == 12 and leaver not in s.left_players:
+                    action = Action(type="leaveGame", player=leaver)
+                result = engine.execute_action(s, action)
+                if not result.success:
+                    result = engine.execute_action(s, builder.move(s, player))
+                self.assertTrue(result.success, result.error)
+                s = result.state
+                events.append([to_json(e) for e in result.events])
+                left.append({p.color.value: p.offers_left for p in s.players})
+            games.append(([c.value for c in COLORS[:seats]], to_json(board), events, left))
+        script = """const g = require(process.argv[1]), rule = g.offerRule({ offerBank: 3, offerIncrement: 1 });
+        console.log(JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).map(([order, board, moves]) => {
+          const s = g.newState(order, board, rule);
+          return moves.map((m) => { for (const e of m) g.applyEvent(s, e); return Object.fromEntries(order.map((c) => [c, s.players[c].offers])); });
+        })))"""
+        out = subprocess.run([NODE, "-e", script, str(PUBLIC / "js/game.js")], input=json.dumps([g[:3] for g in games]),
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        for n, ((_, _, events, want), got) in enumerate(zip(games, json.loads(out.stdout))):
+            self.assertTrue(any(0 in x.values() for x in want), "someone runs out")
+            for i, (x, y) in enumerate(zip(want, got)):
+                self.assertEqual(y, x, f"game {n}, move {i}: {[e['type'] for e in events[i]]}")
+
     def test_what_is_left_of_the_development_cards(self):
         for view, full in ((lambda e, seats: e, True), (public_event, False)):
             for (_, _, _, states), seen in zip(self.games, self.follow(view)):

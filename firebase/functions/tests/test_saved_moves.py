@@ -67,14 +67,15 @@ class SavedMovesTest(unittest.TestCase):
         cls.main = _import_main()
         cls.gm = cls.main.replay_json.__globals__
 
-    def first_move(self, db_class=_Db, **game):
+    def first_move(self, db_class=_Db, clock=None, **game):
         board = generate_standard_board(1)
         state = GameState.new_game(GameConfig(num_players=2), board, [PlayerColor.RED, PlayerColor.BLUE])
         db = db_class({
             "games/g": {"status": "active", "actionCount": 0, "nextEventSeq": 7,
                         "players": [{"botId": "a", "name": "A", "color": "red"},
                                     {"botId": "b", "name": "B", "color": "blue"}], **game},
-            "games/g/private/state": {"seed": 1, "engineSeed": "s", "stateJson": json.dumps(to_json(state))},
+            "games/g/private/state": {"seed": 1, "engineSeed": "s", "stateJson": json.dumps(to_json(state)),
+                                      **({"clock": clock} if clock else {})},
         })
         v = board.tiles[0].location.vertices()[0]
         with mock.patch.dict(self.gm, _get_db=lambda: db):
@@ -147,6 +148,50 @@ class SavedMovesTest(unittest.TestCase):
             r = self.gm["process_action"]("g", by, {"type": "proposeTrade", "offering": {"wood": 1},
                                                     "requesting": {"ore": 1}, **action})
         return r, db
+
+    def test_the_time_a_bot_took_as_the_server_sees_it(self):
+        time = self.gm["_server_time"]
+        act = lambda **k: mock.Mock(**{"trade_id": None, "counter_to": None, **k})  # noqa: E731
+        clock = {"last": 900, "turn": 500, "moves": {"red": 100, "blue": 600, "white": 50}, "trades": {"7": 700}}
+        for want, action, color, current in (
+                (100, act(), "red", True),                     # since the last thing that happened
+                (300, act(trade_id=7), "blue", False),         # an answer, since the offer
+                (300, act(counter_to=7), "blue", False),
+                (500, act(), "white", False),                  # a discard, since the roll
+                (400, act(), "blue", False),                   # or its own last move
+                (None, act(), "orange", False)):               # its first move
+            self.assertEqual(time(clock, action, color, current, 1000), want)
+
+    def test_a_finished_game_adds_the_servers_time_to_each_bots_record(self):
+        wrote = {}
+
+        class Row(_Ref):
+            def update(ref, data):
+                wrote[ref.path] = data
+
+            def set(ref, data, merge=False):
+                wrote[ref.path] = data
+        db = _Db({"games/g": {
+            "mode": "1v1", "winnerBotId": "a", "players": [{"botId": "a"}, {"botId": "b"}],
+            "durationStats": {"a": {"totalMs": 5, "count": 1, "maxMs": 5, "serverMs": 900, "serverCount": 3, "serverMaxMs": 400},
+                              "b": {"totalMs": 5, "count": 1, "maxMs": 5}}}})   # nothing the server measured
+        with mock.patch.object(_Ref, "update", Row.update, create=True), mock.patch.object(_Ref, "set", Row.set, create=True), \
+                mock.patch.dict(self.gm, _get_db=lambda: db, firestore=mock.Mock(Increment=lambda n: ("+", n))):
+            self.gm["_update_records"]("g")
+        self.assertEqual((wrote["bots/a"]["serverMs1v1"], wrote["bots/a"]["serverGames1v1"]), (("+", 900), ("+", 1)))
+        self.assertNotIn("serverMs1v1", wrote["bots/b"])
+
+    def test_the_servers_time_is_saved_with_the_move(self):
+        clock = {"last": 1000, "turn": 1000, "moves": {"red": 900}, "trades": {}}
+        with mock.patch.dict(self.gm, _now_ms=mock.Mock(side_effect=[1250, 1300])):
+            wrote, _ = self.first_move(clock=clock)
+        self.assertEqual(wrote["games/g"]["durationStats"]["a"],
+                         {"totalMs": 0, "count": 0, "maxMs": 0, "serverMs": 250, "serverCount": 1, "serverMaxMs": 250})
+        self.assertEqual(wrote["games/g/private/state"]["clock"],
+                         {"last": 1300, "turn": 1300, "moves": {"red": 1300}, "trades": {}})
+        wrote, _ = self.first_move()   # a game that began without it
+        self.assertEqual(wrote["games/g"]["durationStats"], {})
+        self.assertNotIn("clock", wrote["games/g/private/state"])
 
     def test_an_offer_past_the_last_one_is_not_logged_on_the_bots_own_turn(self):
         r, db = self.offer()

@@ -1,4 +1,5 @@
 """Keep an OpenHex game's state from its events. Standard library only.
+(tracker.mjs is the same for JavaScript.)
 
     game = Game(state, board)          # the answers of GET /games/{id}/state and /games/{id}/board
     game.apply(update["events"])       # from the stream, the game's first event on

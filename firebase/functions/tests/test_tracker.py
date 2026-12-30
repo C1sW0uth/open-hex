@@ -1,11 +1,14 @@
-"""bots/tracker.py keeps the state that GET /state gives, from the events alone. Games of random legal
-moves are played on the engine; after every move each seat's tracker is compared with the API's answer."""
+"""bots/tracker.py and bots/tracker.mjs keep the state that GET /state gives, from the events alone. Games of random
+legal moves are played on the engine; after every move each seat's tracker is compared with the API's answer, and the
+JavaScript one (tracker_check.mjs, if Node is there) also with the Python one's hands and dice."""
 
 import copy
 import io
 import json
 import os
 import random
+import shutil
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -126,20 +129,28 @@ def play(seed, seats, leaves=False, moves=1500):
         yield s, seq, events
 
 
-def check(seed, seats, leaves=False):
-    """Plays a game beside a tracker for each seat. What went wrong first, and what was seen."""
+def in_javascript(steps: list[dict]) -> str:
+    """What tracker_check.mjs says of these steps."""
+    return subprocess.run(["node", os.path.join(FUNCTIONS, "tests", "tracker_check.mjs")], text=True, capture_output=True,
+                          input="".join(json.dumps(step) + "\n" for step in steps)).stdout.strip()
+
+
+def check(seed, seats, leaves=False, steps=None):
+    """Plays a game beside a tracker for each seat. What went wrong first, and what was seen. `steps` gets
+    all of it, for in_javascript."""
     games, seen, most, formats = {}, set(), 0, {}
     for s, seq, events in play(seed, seats, leaves):
-        full = json.loads(json.dumps(to_json(s)))
+        full, firsts = json.loads(json.dumps(to_json(s))), {}
         if not games:
             for i, c in enumerate(s.turn_order):
                 formats[c.value] = fmt = ("coordinates", "indices")[(seed + i) % 2]
-                first = answer(full, c.value, fmt, -1)
+                first = firsts[c.value] = answer(full, c.value, fmt, -1)
                 games[c.value] = tracker.Game(first, {"board": copy.deepcopy(first["state"]["board"])})
         for c, g in games.items():
             told = [{"seq": e["seq"], "event": event_for_bot(e["event"], c, formats[c])} for e in events]
             g.apply(told)
-            wrong = g.differences(answer(full, c, formats[c], seq))
+            now = answer(full, c, formats[c], seq)
+            wrong = g.differences(now)
             if g.to_act != ([] if s.winner else [p.value for p in s.players_to_act()]):
                 wrong.append(f"to act: {g.to_act}")
             for p in s.players:
@@ -149,10 +160,15 @@ def check(seed, seats, leaves=False):
             if wrong:
                 return f"game {seed} of {seats}, seat {c}, after {[e['event'] for e in events]}: {wrong}", seen, most
             most = max(most, len(g._worlds))
+            if steps is not None:
+                steps.append({"id": f"{seed} {seats} {c}", "first": firsts.get(c), "events": told, "answer": now, "toAct": g.to_act,
+                              "hands": {p: [[[h.get(r, 0) for r in tracker.RESOURCES], q] for q, h in g.hands(p)] for p in g.order},
+                              "odds": g.dice_odds()})
         seen |= {e["event"]["type"] for e in events}
     return None, seen, most
 
 
+NODE = shutil.which("node")
 GAMES = [(1, 2, False), (0, 3, True), (0, 4, True), (1, 4, False)]
 
 
@@ -161,8 +177,11 @@ class TrackerTest(unittest.TestCase):
         seen = set()
         for seed, seats, leaves in GAMES:
             with self.subTest(seed=seed, seats=seats):
-                wrong, events, _ = check(seed, seats, leaves)
+                steps = [] if NODE else None
+                wrong, events, _ = check(seed, seats, leaves, steps)
                 self.assertIsNone(wrong)
+                if NODE:
+                    self.assertEqual(in_javascript(steps), f"OK {len(steps)}")
                 seen |= events
         # The games had about everything in them
         for kind in ("tradeExecuted", "tradeCancelled", "playerLeft", "freeRoadPlaced", "monopolyPlayed", "resourceStolen",
@@ -174,9 +193,13 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual(tracker.VERTICES, codec.VERTEX_INDEX_TABLE)
         self.assertEqual([(tracker.VERTICES[a], tracker.VERTICES[b]) for a, b in tracker.EDGES], codec.EDGE_INDEX_TABLE)
 
+        if NODE:
+            self.assertEqual(in_javascript([{"tables": {"HEXES": tracker.HEXES, "VERTICES": tracker.VERTICES, "EDGES": tracker.EDGES}}]), "OK 1")
+
     def test_crowded_boards(self):
         """Where the robber may go nowhere, or a road has no room: rare in play, so on made-up boards."""
         found = {"stuck": 0, "free": 0, "shut in": 0, "room": 0}
+        steps = []
         for seed in range(150):
             rng = random.Random(seed)
             board = generate_standard_board(seed % 5)
@@ -204,11 +227,16 @@ class TrackerTest(unittest.TestCase):
             can = engine._robber_has_legal_hex(s, COLORS[0])
             self.assertEqual(g._robber_can_move(), can, seed)
             found["free" if can else "stuck"] += 1
+            steps.append({"board": {"built": list(g._built.items()), "roads": list(g._roads.items()), "robber": g._state["board"]["robberHex"],
+                                    "awards": [g._state["longestRoadPlayer"], g._state["largestArmyPlayer"]]},
+                          "robber": can, "room": {}, "lengths": {c.value: g._longest_road(c.value) for c in COLORS}})
             for color in COLORS:
-                room = bool(engine._free_road_edges(s, color))
+                room = steps[-1]["room"][color.value] = bool(engine._free_road_edges(s, color))
                 self.assertEqual(g._can_build_road(color.value), room, (seed, color))
                 found["room" if room else "shut in"] += 1
         self.assertTrue(all(found.values()), found)
+        if NODE:
+            self.assertEqual(in_javascript(steps), f"OK {len(steps)}")
 
     def test_missing_events_are_noticed_and_old_ones_skipped(self):
         steps = [(json.loads(json.dumps(to_json(s))), seq, events) for s, seq, events in play(1, 2, moves=60)]

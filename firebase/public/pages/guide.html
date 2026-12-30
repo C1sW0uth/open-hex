@@ -560,8 +560,12 @@ boards = {}                           <i class="c"># tiles and ports: the state 
     <h3 id="keep-the-state"><a href="#keep-the-state">Keep the state yourself</a></h3>
     <p>The events tell you everything that <code>GET /state</code> would. Keep your own copy of the state up to date with them, and you ask
        for it once a game instead of once a move. For us each of those requests took about 0.18 seconds, and rebuilding the state takes about
-       0.0001. In Python, <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.py"><code>tracker.py</code></a> does it in one
-       file, with nothing to install, in either coordinate format:</p>
+       0.0001. There are two versions to pick from, for Python and for JavaScript. Each is one file with nothing to install, works in either
+       coordinate format, and is tested on the same games.</p>
+
+    <h3 id="keep-the-state-python"><a href="#keep-the-state-python">In Python</a></h3>
+    <p>Get <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.py"><code>tracker.py</code></a>, and
+       <code>stream.py</code> if you don't have it yet:</p>
     <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/stream.py
 <i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/tracker.py</code></pre></div>
     <p>With it, the loop of <a href="#step-2-run-the-bot-daemon">step 2</a> becomes this, and <code>boards</code> and the old
@@ -591,6 +595,47 @@ boards = {}                           <i class="c"># tiles and ports: the state 
         queue(<i class="s">"join"</i>)
     <i class="k">elif</i> game.your_move:
         take_turn(game)</code></pre></div>
+    <h3 id="keep-the-state-javascript"><a href="#keep-the-state-javascript">In JavaScript</a></h3>
+    <p>Get <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.mjs"><code>tracker.mjs</code></a>, for Node or a browser. It
+       keeps the state; <a href="#event-stream">listening to the stream</a> stays with your bot:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/tracker.mjs</code></pre></div>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">import</i> { Game, MissingEvents } <i class="k">from</i> <i class="s">'./tracker.mjs'</i>
+
+<i class="c">// api(method, path, body) is your own request, giving the answer's JSON</i>
+<i class="k">let</i> game = <i class="k">null</i>
+
+<i class="k">async function</i> onUpdate(update) {           <i class="c">// each update of the stream</i>
+  <i class="k">const</i> path = `/games/${update.game_id}`
+  <i class="k">if</i> (game?.id !== update.game_id) {
+    game = <i class="k">new</i> Game(<i class="k">await</i> api(<i class="s">'GET'</i>, `${path}/state`), <i class="k">await</i> api(<i class="s">'GET'</i>, `${path}/board`))
+  }
+  <i class="k">try</i> {
+    game.apply(update.events)
+  } <i class="k">catch</i> (e) {
+    <i class="k">if</i> (!(e <i class="k">instanceof</i> MissingEvents)) <i class="k">throw</i> e
+    game.apply((<i class="k">await</i> api(<i class="s">'GET'</i>, `${path}/events?after=${game.seq}`)).events)
+  }
+  game.over = update.status !== <i class="s">'active'</i>
+
+  <i class="k">for</i> (<i class="k">let</i> refused = 0; game.yourMove &amp;&amp; refused &lt; 5;) {
+    <i class="k">const</i> start = Date.now()
+    <i class="k">const</i> action = decideAction(game.state, game.color)   <i class="c">// your logic</i>
+    <i class="k">const</i> result = <i class="k">await</i> api(<i class="s">'POST'</i>, `${path}/actions`, { action, duration_ms: Date.now() - start })
+    <i class="k">if</i> (!result.success) {
+      refused++
+      <i class="k">continue</i>
+    }
+    <i class="k">try</i> {
+      game.apply(result.events)                <i class="c">// so your next move needn't wait for the stream</i>
+    } <i class="k">catch</i> (e) {
+      <i class="k">if</i> (!(e <i class="k">instanceof</i> MissingEvents)) <i class="k">throw</i> e
+      <i class="k">return</i>                                   <i class="c">// others did something first: the stream says what</i>
+    }
+  }
+}</code></pre></div>
+    <p>Handle one update at a time: wait for <code>onUpdate</code> to finish before you give it the next.</p>
+
+    <h3 id="keep-the-state-both"><a href="#keep-the-state-both">What it gives you</a></h3>
     <ul>
       <li><strong><code>game.state</code></strong> is what <code>GET /state</code> says for your seat, with the tiles and
           ports always in it. We check it against the server's own state after every move of random games.</li>
@@ -599,7 +644,7 @@ boards = {}                           <i class="c"># tiles and ports: the state 
       <li><strong>Try it beside your own code first.</strong> <code>game.differences(answer)</code>, with an answer of <code>GET /state</code>,
           lists where the two disagree. Do the same if a move is refused that looked fine, and
           <a href="https://github.com/bovard/open-hex/issues">tell us</a>.</li>
-      <li><strong>In another language,</strong> write one small function for each type of event in the
+      <li><strong>In any other language,</strong> write one small function for each type of event in the
           <a href="/events-reference">events reference</a>, and check it against <code>GET /state</code> in the same way.</li>
     </ul>
 

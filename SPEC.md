@@ -585,6 +585,8 @@ Play a Monopoly card and name a resource. All other players give all of that res
 
 Players trade with each other only during the current player's turn, and only with the current player. These rules follow colonist.io. Trades with the bank are separate (`tradeWithBank`).
 
+**Not in 1v1.** With `numPlayers` 2 the players don't trade with each other: `proposeTrade` fails, and only `tradeWithBank` is left.
+
 **An offer's life.** The current player makes offers with `proposeTrade`, after rolling and while no action is pending. Every other seat may accept, reject, or counter it, and may change its answer while the offer stands: accept to reject, reject to accept, or back to no answer. The current player executes an offer with one of the seats that accepted it (`confirmTrade`). An offer stands until one of these happens:
 
 - it is executed (`confirmTrade`, event `tradeExecuted`);
@@ -606,7 +608,7 @@ Every close other than execution produces a `tradeCancelled` event with a `reaso
 
 **Any card (wildcard offers).** One side of an offer, not both, may have a card of any kind, alone or beside others: `requestingAny: true` or `offeringAny: true`, exactly one card. For `offeringAny` the creator MUST hold, besides `offering`, another card of a kind it doesn't request. The offer doesn't say which card, so it can be neither accepted nor executed: the other seats reject it or counter it, and the current player answers a counter-offer that has one with a new offer. In every other way it is an offer like any other. This follows colonist.io. The ladder takes them from December 31, 2026, 20:00 UTC.
 
-**How many offers.** With `offerBank` in the config, a player may make that many offers in the game, and gets `offerIncrement` more at the start of each of its turns, before the roll and from its first turn on. Unused offers are kept, without a ceiling, as time is on a chess clock. Every accepted `proposeTrade` uses one, counter-offers included; refused ones, answers, `confirmTrade`, `cancelTrade` and bank trades use none. What is left is public (`offersLeft` of each player). With none left, `proposeTrade` fails and everything else goes on as before. Without `offerBank` there is no limit. On the ladder, games that begin from December 31, 2026, 20:00 UTC have a bank of 30 and an increment of 1, in every mode.
+**How many offers.** With `offerBank` in the config, a player may make that many offers in the game, and gets `offerIncrement` more at the start of each of its turns, before the roll and from its first turn on. Unused offers are kept, without a ceiling, as time is on a chess clock. Every accepted `proposeTrade` uses one, counter-offers included; refused ones, answers, `confirmTrade`, `cancelTrade` and bank trades use none. What is left is public (`offersLeft` of each player). With none left, `proposeTrade` fails and everything else goes on as before. Without `offerBank` there is no limit. On the ladder, 3- and 4-player games that begin from December 31, 2026, 20:00 UTC have a bank of 30 and an increment of 1.
 
 A server that times moves counts the trading between two moves as one action: no trade action, by any seat, restarts a per-move deadline (the ladder's 60 seconds) or clears a timeout strike, so trading cannot keep a turn alive.
 
@@ -1292,6 +1294,7 @@ The 1v1 variant uses the same board and rules as the standard game with these co
 | Players | 3-4 | 2 |
 | Robber Mode | normal | friendly |
 | Dice Mode | random | balanced (recommended) |
+| Trading between players | Yes | No |
 
 **Dev Card Deck**: Always use the standard 25-card deck (14 knights, 5 VP, 2 monopoly, 2 road building, 2 year of plenty) regardless of player count. Do NOT scale down for 2-player games.
 

@@ -154,7 +154,7 @@ class SameGameTest(unittest.TestCase):
 
     def test_the_offers_each_bot_has_left(self):
         games = []
-        for seats, leaver in ((2, None), (4, None), (4, PlayerColor.WHITE)):
+        for seats, leaver in ((3, None), (4, None), (4, PlayerColor.WHITE)):
             rnd, engine, board = random.Random(seats), OpenHexEngine(rng=random.Random(9)), generate_standard_board(9)
             s = GameState.new_game(GameConfig(num_players=seats, offer_bank=3, offer_increment=1), board, COLORS[:seats])
             builder, events, left = Builder(OpenHexEngine(), board), [], []

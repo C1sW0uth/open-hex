@@ -67,10 +67,13 @@ class SeatingTest(unittest.TestCase):
 
     def test_offers_are_limited_in_games_from_the_moment_the_rule_starts(self):
         for now, bank in (("2026-12-31T19:59:59+00:00", None), ("2026-12-31T20:00:00+00:00", 30)):
-            for mode, bots in (("1v1", "ab"), ("3p", "abc"), ("4p", "abcd")):
+            for mode, bots in (("3p", "abc"), ("4p", "abcd")):
                 with self.subTest(now=now, mode=mode), mock.patch.object(self.gm, "_now_iso", return_value=now):
                     config = json.loads(self.create(mode, list(bots), 1)["configJson"])
                     self.assertEqual((config.get("offerBank"), config.get("offerIncrement")), (bank, bank and 1))
+
+        with mock.patch.object(self.gm, "_now_iso", return_value="2027-01-01T00:00:00+00:00"):
+            self.assertNotIn("offerBank", json.loads(self.create("1v1", ["a", "b"], 1)["configJson"]))   # no offers in 1v1
 
     def test_same_seed_same_seats(self):
         a = self.create("1v1", ["lower", "higher"], 12345)

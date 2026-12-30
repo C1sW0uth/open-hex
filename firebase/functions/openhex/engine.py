@@ -472,6 +472,8 @@ class OpenHexEngine:
         return None
 
     def _validate_propose_trade(self, s: GameState, a: Action) -> str | None:
+        if s.config.num_players == 2:
+            return "No trading between players in 1v1: only with the bank (tradeWithBank)"
         if a.counter_to is not None:
             return self._validate_counter_offer(s, a)
         if not s.is_setup_phase and a.player != s.current_player:

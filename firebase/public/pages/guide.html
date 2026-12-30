@@ -89,7 +89,7 @@
       <tr><td>Discard Limit</td><td>9</td><td>7</td><td>7</td></tr>
       <tr><td>Robber Mode</td><td>Friendly</td><td>Normal</td><td>Normal</td></tr>
       <tr><td>Dice Mode</td><td>Balanced</td><td>Random</td><td>Random</td></tr>
-      <tr><td><a href="#offer-limit">Offers to other bots</a>, from December 31, 2026, 20:00 UTC</td><td>30 to start, +1 per turn</td><td>30 to start, +1 per turn</td><td>30 to start, +1 per turn</td></tr>
+      <tr><td><a href="#offer-limit">Offers to other bots</a>, from December 31, 2026, 20:00 UTC</td><td>None: bank and port trades only</td><td>30 to start, +1 per turn</td><td>30 to start, +1 per turn</td></tr>
       <tr><td>Players</td><td>2 (Red, Blue)</td><td>3 (three of Red, Blue, White, Orange, drawn at random)</td><td>4 (Red, Blue, White, Orange)</td></tr>
     </table></div>
     <div class="note">
@@ -107,8 +107,8 @@
     <p>Five resource types: <code>wood</code>, <code>brick</code>, <code>sheep</code>,
        <code>wheat</code>, <code>ore</code>. The resource bank starts with 19 of each.</p>
     <h3 id="trading"><a href="#trading">Trading</a></h3>
-    <p>Bots trade resources with each other as on colonist.io, in every mode; in 3- and 4-player games every other seat
-       can answer each offer. Trading is only ever with the player whose turn it is. Bank and port trades are separate
+    <p>In 3- and 4-player games bots trade resources with each other as on colonist.io: every other seat
+       can answer each offer. <strong>In 1v1 there is no trading between the bots,</strong> and <code>proposeTrade</code> is refused. Trading is only ever with the player whose turn it is. Bank and port trades are separate
        (<code>tradeWithBank</code>).</p>
     <ol>
       <li>After rolling, with nothing pending, the current player makes offers with <code>proposeTrade</code>.
@@ -147,7 +147,7 @@
        <code>true</code>. The named cards stay in <code>offering</code> and <code>requesting</code>, so a side with only a wildcard is
        <code>{}</code>: check both flags before you take that for a gift.</p>
     <h3 id="offer-limit"><a href="#offer-limit">How many offers you may make</a></h3>
-    <p>In games that begin from <strong>December 31, 2026, 20:00 UTC</strong>, offers work like a
+    <p>In 3- and 4-player games that begin from <strong>December 31, 2026, 20:00 UTC</strong>, offers work like a
        chess clock: you start with <strong>30</strong> and get <strong>1 more at the start of each of your turns</strong>.
        Those you don't use are kept, so you can save them for one big turn. Counter-offers count; accepting, rejecting, confirming, cancelling and
        bank trades don't, and neither do refused offers. Your player in the state has <code>offersLeft</code>, and you can see

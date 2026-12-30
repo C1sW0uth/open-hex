@@ -159,7 +159,7 @@ def create_game(mode: str, bot_ids: list[str], seed: int | None = None) -> str:
         )
         colors = [PlayerColor.RED, PlayerColor.BLUE, PlayerColor.WHITE, PlayerColor.ORANGE]
 
-    if _now_iso() >= cfg.TRADE_RULES_FROM:
+    if mode != "1v1" and _now_iso() >= cfg.TRADE_RULES_FROM:   # no trading between bots in 1v1
         game_config.offer_bank, game_config.offer_increment = cfg.OFFER_BANK, cfg.OFFER_INCREMENT
 
     rng = random.Random(seed)

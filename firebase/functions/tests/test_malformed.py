@@ -25,7 +25,7 @@ from tests.test_asking import AskingCase
 from tests.test_bots_api import _import_main, flask
 from tests.test_saved_moves import _Db
 
-RED, BLUE = PlayerColor.RED, PlayerColor.BLUE
+RED, BLUE, WHITE = PlayerColor.RED, PlayerColor.BLUE, PlayerColor.WHITE
 PLACES = [-1, -100, 1000, 10 ** 30, 1.5, True, False, "3", {"x": 9, "y": 9, "z": -18}, {"x": 1e17, "y": -1e17, "z": 1},
           {"x": True, "y": False, "z": False}, {"x": 0.5, "y": -0.5, "z": 1}, {"x": float("inf"), "y": 0, "z": 0},
           [{"x": 1e17, "y": -1e17, "z": 1}, {"x": 1e17, "y": -1e17, "z": 2}],
@@ -47,7 +47,7 @@ GOOD = {"vertex": 0, "edge": 0, "hex": 0, "resources": ["wood", "ore"], "offerin
 
 
 def new_game() -> GameState:
-    return GameState.new_game(GameConfig(num_players=2), generate_standard_board(1), [RED, BLUE])
+    return GameState.new_game(GameConfig(num_players=3), generate_standard_board(1), [RED, BLUE, WHITE])
 
 
 def on_its_turn() -> GameState:
@@ -95,7 +95,8 @@ class MovesThatCannotBeRead(unittest.TestCase):
     def send(self, state, action, **kwargs):
         """What the server answers, and what it wrote."""
         db = _Db({"games/g": {"status": "active", "actionCount": 0, "nextEventSeq": 7,
-                              "players": [{"botId": "a", "name": "A", "color": "red"}, {"botId": "b", "name": "B", "color": "blue"}]},
+                              "players": [{"botId": "a", "name": "A", "color": "red"}, {"botId": "b", "name": "B", "color": "blue"},
+                                          {"botId": "c", "name": "C", "color": "white"}]},
                   "games/g/private/state": {"seed": 1, "engineSeed": "s", "stateJson": json.dumps(to_json(state))}})
         with mock.patch.dict(self.gm, _get_db=lambda: db):
             r = self.gm["process_action"]("g", "a", normalize_action_fields(action), **kwargs)

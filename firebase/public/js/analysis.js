@@ -195,8 +195,10 @@ function refused() {
 /* Put it on the page, and keep a live match up to date */
 let study = null, seen = 0;
 const about = () => ({ ...match.info, names: match.names, think: draw.think });
+// The whole match, also while Review shows it through one bot's eyes
+const whole = () => (typeof Review !== "undefined" && Review.view ? Review.full : match.events);
 function draw() {
-  const info = about(), events = match.events, el = $("study");
+  const info = about(), events = whole(), el = $("study");
   if (!events.length) return;
   const a = study = Object.assign(analyse(info, events), { id: info.id }), open = el.querySelector("#dice-s details")?.open, down = el.querySelector(".moves")?.scrollTop || 0, more = el.querySelector("#trading details")?.open;
   seen = events.length;

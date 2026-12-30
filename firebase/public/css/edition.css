@@ -303,7 +303,8 @@ th button,.more,.watch {padding-inline:0}
 /* --b: the widest board that still fits the window. --rest: the height everything around it needs */
 .pan.live {--rest:436px;--b:max(380px,(100svh/var(--z) - var(--rest))*1.09)}
 #board {max-width:var(--b)}
-.felt:has(+#tray:not([hidden])) #board {max-width:calc(var(--b) - 134px)}
+/* Room for the seat's own hand under the board. Phones have no tray */
+@media(min-width:821px) {.felt:has(+#tray:not([hidden])) #board {max-width:calc(var(--b) - 134px)}}
 /* Short windows: the points are already beside every name, so the board takes the race's room */
 @media(min-width:821px) and (max-height:900px) {
  .pan.live {--rest:312px}

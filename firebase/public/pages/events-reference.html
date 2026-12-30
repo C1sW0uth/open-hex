@@ -189,7 +189,7 @@
 
     <h3 id="resourcestolen"><a href="#resourcestolen">resourceStolen</a></h3>
     <p>A resource was stolen after robber placement. The <code>resource</code> is hidden
-       unless you are the stealer or victim.</p>
+       unless you are the stealer or victim. In 1v1 it is never hidden: both bots are part of every steal.</p>
     <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="c">// If you are involved:</i>
 {
   <i class="s">"type"</i>: <i class="s">"resourceStolen"</i>,
@@ -198,7 +198,7 @@
   <i class="s">"resource"</i>: <i class="s">"wheat"</i>
 }
 
-<i class="c">// If you are a spectator:</i>
+<i class="c">// If you are not, in a 3p or 4p game:</i>
 {
   <i class="s">"type"</i>: <i class="s">"resourceStolen"</i>,
   <i class="s">"player"</i>: <i class="s">"red"</i>,

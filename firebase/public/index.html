@@ -25,13 +25,14 @@
       <p class="sub">Watch live matches, study replays and see where your bot ranks.</p>
       <a class="primary" href="#rank">Explore rankings <span aria-hidden="true">↓</span></a>
       <p class="tally" id="tally"></p>
-      <aside id="leaders" aria-label="Ladder leaders"></aside>
     </div>
     <div class="pan live"><div id="state">Finding a match…</div>
       <div class="water"><div class="felt"><p id="now"></p><div id="board"></div><div id="dice" class="off"></div></div>
         <div id="tray" hidden><div class="hd"><span id="seated"></span><button data-seat="">Show every hand</button></div><div class="hand" role="img"></div></div></div>
       <div class="side"><div class="feed"><ol id="log" tabindex="0" aria-label="What just happened"></ol></div><div id="bank" tabindex="0" role="img" aria-label="The bank"></div><div id="players"></div></div>
-      <div class="dock"><div id="race"></div><div id="controls"></div><div id="livelist"></div></div></div>
+      <div class="dock"><div id="race"></div><div id="controls"></div></div></div>
+    <aside id="livelist" aria-label="Live matches"></aside>
+    <aside id="leaders" aria-label="Ladder leaders"></aside>
   </section>
   <section id="rank"><div class="rank-head"><h2>Rankings</h2><input id="find" type="search" placeholder="Find a bot" aria-label="Find a bot" autocomplete="off"><div class="tabs" role="tablist" aria-label="Ladder" id="tabs"></div></div><div class="pan rank" id="panel" role="tabpanel"><p class="none">Loading the ladder…</p></div></section>
   <section class="sec" id="games"><h2>Recent matches</h2><table><thead><tr class="lab"><th>Winner</th><th class="hide">Opponents</th><th class="hide">Ladder</th><th class="hide">Length</th><th>Finished</th><th></th></tr></thead><tbody id="recent"></tbody></table><a class="more" href="/games">All matches <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.500l6.500 6.500L9 18.500" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></svg></a></section>
@@ -41,6 +42,6 @@
 <!-- The Firebase SDK from this site (Firebase Hosting's /__/firebase/ addresses), not gstatic.com,
      whose robots.txt stops search engines loading it: without it no page draws for them -->
 <script src="/__/firebase/10.12.0/firebase-app-compat.js"></script><script src="/__/firebase/10.12.0/firebase-firestore-compat.js"></script>
-<script src="/js/game.js"></script><script src="/js/board.js"></script><script src="/js/ui.js"></script><script src="/js/match.js"></script><script src="/js/ladder.js"></script><script src="/js/home.js"></script>
+<script src="/js/game.js"></script><script src="/js/board.js"></script><script src="/js/ui.js"></script><script src="/js/sound.js"></script><script src="/js/match.js"></script><script src="/js/ladder.js"></script><script src="/js/home.js"></script>
 </body>
 </html>

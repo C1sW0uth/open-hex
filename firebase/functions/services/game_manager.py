@@ -407,7 +407,7 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
             seq_str = f"{ed['seq']:08d}"
             if game.get("privateEvents"):
                 transaction.set(game_ref.collection("privateEvents").document(seq_str), ed)
-                ed = dict(ed, eventJson=json.dumps(public_event(json.loads(ed["eventJson"]))))
+                ed = dict(ed, eventJson=json.dumps(public_event(json.loads(ed["eventJson"]), len(game["players"]))))
             transaction.set(game_ref.collection("events").document(seq_str), ed)
 
         return {

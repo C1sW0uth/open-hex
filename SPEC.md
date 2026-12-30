@@ -1216,7 +1216,7 @@ In a multiplayer game, not all state is visible to all players. The spec defines
 ### Private (involved parties)
 
 - `devCardBought.card` — only the buyer sees which card was drawn
-- `resourceStolen.resource` — only the thief and victim see what was stolen
+- `resourceStolen.resource` — only the thief and victim see what was stolen (with two players that is everyone, so spectators may see it too)
 - `resourcesDiscarded.resources` — only the discarding player sees the exact cards
 
 ### Public (all players)

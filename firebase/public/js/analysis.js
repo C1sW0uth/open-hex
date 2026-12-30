@@ -14,7 +14,7 @@ function analyse(info, events) {
     rolls: Array(13).fill(0), got: Object.fromEntries(RES.map((r) => [r, 0])), fair: 0, blocked: 0, stole: 0, robbed: 0, thrown: 0, mono: 0,
     offers: 0, bank: 0, gave: 0, took: 0, road: 0, town: 0, city: 0, dev: 0, knight: 0, played: 0,
   }]));
-  const out = { s, tiles, P, rolls: [], series: [], turns: [], moments: [], changes: 0, deals: 0 };
+  const out = { s, tiles, P, rolls: [], series: [], fronts: [], turns: [], moments: [], changes: 0, deals: 0 };
   const beside = new Map();
   const touch = (b) => {
     if (!beside.has(b.at)) { const [x, y] = vertXY(b.v); beside.set(b.at, tiles.filter(({ at }) => Math.hypot(x - at[0], y - at[1]) < S * 1.1)); }
@@ -29,7 +29,7 @@ function analyse(info, events) {
       rolled = true; p.rolls[total]++;
       out.rolls.push({ i, total, c: e.player });
       for (const b of s.buildings) for (const t of touch(b)) {
-        if (!t.res || !t.t.number) continue;
+        if (!t.res || !t.t.number || s.players[b.player].left) continue; // a bot that left is paid nothing
         const n = b.city ? 2 : 1;
         if (t.key !== rob) P[b.player].fair += n * ODDS[t.t.number] / 36;
         else if (t.t.number === total) { P[b.player].blocked += n; t.blocked += n; }
@@ -57,15 +57,16 @@ function analyse(info, events) {
     if (e.type === "bankTradeExecuted") { p.bank++; p.gave += count(e.offering); p.took += count(e.requesting); }
     if (e.type === "tradeExecuted") out.deals++;
     applyEvent(s, e);
-    const now = scores(), top = Math.max(...now), first = now.filter((v) => v === top).length === 1 ? s.order[now.indexOf(top)] : null;
-    out.series.push(now); out.turns.push(s.turn);
+    // In front: alone on the most points, of the bots still playing
+    const now = scores(), racing = s.order.filter((c) => !s.players[c].left), of = (c) => now[s.order.indexOf(c)], top = Math.max(...racing.map(of)), ahead = racing.filter((c) => of(c) === top), first = ahead.length === 1 ? ahead[0] : null;
+    out.series.push(now); out.fronts.push(first); out.turns.push(s.turn);
     // What turned the match
     const took = rolled && first && first !== leader;
     if (took && leader) out.changes++;
     if (first) leader = first;
     const say = (c, text, note = "") => out.moments.push({ i, turn: s.turn, html: `${whois(info, c)} ${text}`, note });
-    const score = took ? `In front ${top} to ${Math.max(...now.filter((v, k) => s.order[k] !== first))}` : "";
-    const award = (name, had) => say(e.player, had && had !== e.player ? `takes <b>${name}</b> from ${whois(info, had)}` : `claims <b>${name}</b>`, score || "2 points");
+    const score = took ? `In front ${top} to ${Math.max(...racing.filter((c) => c !== first).map(of))}` : "";
+    const award = (name, had) => say(e.player, had && had !== e.player && !s.players[had].left ? `takes <b>${name}</b> from ${whois(info, had)}` : `claims <b>${name}</b>`, score || "2 points");
     const BY = { cityBuilt: "builds a <b>city</b>", settlementBuilt: "builds a <b>settlement</b>", devCardBought: "buys a <b>victory point</b> card" };
     if (e.type === "gameWon") say(e.player, "<b>wins the match</b>", `${top} points`);
     else if (e.type === "longestRoadAwarded" && e.player) award("longest road", road);
@@ -217,7 +218,7 @@ function draw() {
   plot.onclick = (e) => jump(at(e));
 }
 function jump(i) {
-  hold(); match.pause(); match.seek(i);
+  hold(); if (Review.on) Review.at(i); else { match.pause(); match.seek(i); }
   $("watch").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
 }
 $("study").addEventListener("click", (e) => {

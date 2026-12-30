@@ -5,6 +5,8 @@ const ICON = {
   pause: '<path d="M6 4.500h4.500v15H6zM13.500 4.500H18v15h-4.500z" fill="currentColor"/>',
   prev: '<path d="M6 5h3v14H6zM20 5v14L10 12z" fill="currentColor"/>',
   next: '<path d="M15 5h3v14h-3zM4 5v14l10-7z" fill="currentColor"/>',
+  sound: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor"/><path d="M15 9.200a4 4 0 0 1 0 5.600M17.600 6.600a7.600 7.600 0 0 1 0 10.800" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  quiet: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor"/><path d="M15.500 9.500l5 5M20.500 9.500l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 };
 const ui = (n) => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
@@ -50,6 +52,16 @@ const inOut = (t) => (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 const zoom = () => Number(getComputedStyle(document.documentElement).getPropertyValue("--z")) || 1;
 const mid = (el) => { const r = el.getBoundingClientRect(); return [r.left + scrollX + r.width / 2, r.top + scrollY + r.height / 2]; };
 
+// Left to right across the window, for the ear
+const side = (x) => (x - scrollX) / innerWidth * 2 - 1;
+// What a move sounds like when nothing is seen to travel: played very fast, or with animations off
+const BRIEF = {
+  setupSettlementPlaced: "house", settlementBuilt: "house", cityBuilt: "city", setupRoadPlaced: "road", roadBuilt: "road", freeRoadPlaced: "road", diceRolled: "dice",
+  resourcesProduced: "card", setupResourcesGranted: "card", devCardBought: "flip", knightPlayed: "knight", robberMoved: "robber", roadBuildingPlayed: "hammer",
+  yearOfPlentyPlayed: "plenty", monopolyPlayed: "monopoly", resourceStolen: "steal", resourcesDiscarded: "discard", bankTradeExecuted: "coin", tradeExecuted: "slide",
+  longestRoadAwarded: "longroad", largestArmyAwarded: "army", playerLeft: "leave",
+};
+
 // What a point can be, drawn to sit on the race track
 const glyph = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const PIECE = {
@@ -61,7 +73,7 @@ const WORTH = { settlement: "Settlement, 1 point", city: "City, 2 points", road:
 class Match {
   constructor() {
     this.board = new Board($("board"));
-    Object.assign(this, { speed: 1, rate: 1, playing: false, events: [], series: [], parts: [], peekAt: null, turns: [], pos: -1, run: 0, wave: 0, seat: null, owed: {} });
+    Object.assign(this, { speed: 1, rate: 1, playing: false, events: [], series: [], parts: [], peekAt: null, turns: [], pos: -1, run: 0, wave: 0, seat: null, owed: {}, rest: [] });
     this.air = document.createElement("div"); this.air.id = "air"; document.body.append(this.air);
     const face = (n) => `<span class="f f${n}">${PIPS[n].map((k) => `<i style="grid-area:${Math.ceil(k / 3)}/${(k - 1) % 3 + 1}"></i>`).join("")}</span>`;
     $("dice").innerHTML = `<span class="die"><span class="cube">${[1, 2, 3, 4, 5, 6].map(face).join("")}</span></span>`.repeat(2);
@@ -82,6 +94,7 @@ class Match {
     el.classList.remove("deal"); void el.offsetWidth; el.classList.toggle("deal", !again);
     $("log").innerHTML = ""; $("now").innerHTML = "";
     this.buildPlayers(); this.drawPlayers(); this.drawRace(); this.status(); this.restDice();
+    if (!again && !REDUCED && this.inView()) Sound.play("deal", { keep: true });
     document.dispatchEvent(new CustomEvent("match", { detail: info }));
   }
 
@@ -122,7 +135,7 @@ class Match {
 
   push(evs) {
     for (const e of evs) {
-      applyEvent(this.head, e);
+      applyEvent(this.head, this.seen(e));
       this.events.push(e);
       this.turns.push(this.head.turn);
       this.parts.push(this.partsOf(this.head));
@@ -143,14 +156,23 @@ class Match {
   tick() {
     this.timer = null;
     if (!this.playing) return;
+    if (this.rest.length) { // offers still to be read out. A pause keeps the one on screen, and playing goes on with the next
+      this.offer(this.rest.shift(), true);
+      this.timer = setTimeout(() => this.tick(), this.each / this.rate);
+      return;
+    }
     if (this.pos >= this.events.length - 1) {
       if (!this.info.live) this.pause();
       return;
     }
-    let ev;
-    do { ev = this.events[++this.pos]; applyEvent(this.state, ev); } while (!PACE[ev.type] && this.pos < this.events.length - 1);
+    let ev, talk = -1;
+    do {
+      ev = this.seen(this.events[++this.pos]); applyEvent(this.state, ev);
+      if (TALK.test(ev.type)) { if (talk < 0) talk = this.pos; if (!TALK.test(this.events[this.pos + 1]?.type)) break; }
+    } while (!PACE[ev.type] && this.pos < this.events.length - 1);
     // A live match that has run ahead is caught up with, not left behind
     this.rate = this.info.live ? Math.max(1, (this.events.length - 1 - this.pos) / 30) : this.speed;
+    if (talk >= 0) { this.haggle(talk); this.timer = setTimeout(() => this.tick()); return; }
     const idle = ev.type === "resourcesProduced" && !Object.values(ev.production || {}).some((r) => list(r).length);
     this.show(ev);
     this.timer = setTimeout(() => this.tick(), (idle ? 300 : PACE[ev.type] || 0) / this.rate);
@@ -159,17 +181,21 @@ class Match {
   seek(to) {
     to = Math.min(this.events.length - 1, Math.max(0, to)); // -1 while a new match has no moves yet
     if (to < this.pos) { this.state = newState(this.info.order, this.info.board); this.pos = -1; }
-    while (this.pos < to) applyEvent(this.state, this.events[++this.pos]);
-    this.calm();
+    while (this.pos < to) applyEvent(this.state, this.seen(this.events[++this.pos]));
+    this.calm(); this.jumping = true;
     $("winner")?.remove();
     $("log").innerHTML = "";
-    for (const e of this.events.slice(Math.max(0, to - 60), to + 1)) this.say(e, true);
+    // The last moves worth a line: a long haggle is one
+    let from = to;
+    for (let n = 0; from > 0 && n < 60; n++) from = TALK.test(this.events[from].type) ? Math.max(0, talkFrom(this.events, from) - 1) : from - 1;
+    for (let i = Math.max(0, from); i <= to; i++) if (!TALK.test(this.events[i].type) || i === to || !TALK.test(this.events[i + 1].type)) this.say(this.seen(this.events[i]), true, i);
     this.settle(); this.restDice();
     $("log").scrollTop = $("log").scrollHeight;
     if (this.state.winner) this.crown();
+    this.jumping = false;
   }
   // Drop whatever is in the air
-  calm() { this.wave++; this.owed = {}; this.air.replaceChildren(); }
+  calm() { this.wave++; this.owed = {}; this.rest = []; this.answers(); this.air.replaceChildren(); Sound.hush(); }
   settle() { this.board.render(this.state); this.drawPlayers(); this.cursor(); this.status(); }
 
   turn(dir) {
@@ -179,11 +205,18 @@ class Match {
   }
 
   /* ---- Motion ---- */
+  inView() { const box = $("board").getBoundingClientRect(); return !document.hidden && box.bottom >= 0 && box.top <= innerHeight; }
+  // after: milliseconds at normal speed, as the animations count
+  sound(name, { after = 0, ...o } = {}) { Sound.play(name, { ...o, after: after / 1000 / this.rate }); }
+  note(step, { after = 0, ...o } = {}) { Sound.note(step, { ...o, after: after / 1000 / this.rate }); }
+
   async show(ev) {
-    const wave = ++this.wave, box = $("board").getBoundingClientRect(), run = this.run;
-    this.owed = {};
+    const wave = ++this.wave, seen = this.inView(), run = this.run;
+    this.owed = {}; this.rest = []; this.answers();
     this.cursor(); this.status();
-    if (this.rate > 4.5 || REDUCED || document.hidden || box.bottom < 0 || box.top > innerHeight) {
+    if (this.rate > 4.5 || REDUCED || !seen) {
+      // At full speed only what matters is heard
+      if (seen && (ev.player || ev.type === "resourcesProduced") && (this.rate <= 4.5 || BIG.test(ev.type))) { this.sound(BRIEF[ev.type]); if (ev.type === "diceRolled" && ev.die1 + ev.die2 === 7) this.seven(); }
       this.say(ev); this.settle();
       if (ev.type === "diceRolled") this.restDice();
     } else {
@@ -196,36 +229,92 @@ class Match {
     if (ev.type === "gameWon" && run === this.run) { this.crown(true); document.dispatchEvent(new CustomEvent("finished")); }
   }
 
+  /* ---- Haggling ----
+     Offers are read out one at a time above the board, with every bot's answer beside its name. The log keeps them as one line.
+     from: the first move not shown yet */
+  haggle(from) {
+    const all = folded(offersOf(this.events, talkFrom(this.events, from), this.pos)).filter((o) => o.last >= from);
+    this.wave++; this.owed = {}; this.cursor(); this.status(); this.drawTurn();
+    this.say(this.events[this.pos], false, this.pos);
+    if (!all.length || this.rate > 4.5 || !this.inView()) return this.settle();
+    // A long haggle shows the offers somebody took, and the first few of the rest
+    const wanted = all.filter((o) => Object.values(o.said).includes(true)), some = new Set([...wanted, ...all].slice(0, 6)), show = all.filter((o) => some.has(o));
+    this.rest = show; this.each = Math.max(700, 1500 - show.length * 150);
+    this.settle();
+  }
+  offerSays(o) { return `${this.name(o.by)} ${o.counter != null ? "counters with" : "offers"} ${cards(o.give)} for ${cards(o.want)}`; }
+  offer(o, fresh) {
+    const now = $("now"), again = this.asked === o.id, move = fresh && !REDUCED; // live, the answers follow the offer they are to
+    now.innerHTML = `<span>${this.offerSays(o)}</span>`;
+    if (move && !again) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "cubic-bezier(.2,.8,.2,1)" });
+    this.answers(o, move);
+    if (!fresh) return;
+    if (!again) this.sound("slide", { gain: .4 });
+    if (Object.values(o.said).includes(true)) this.note(2, { after: 260, gain: .3 });
+  }
+  // Yes or no beside each name. Without an offer they all go
+  answers(o, move) {
+    for (const el of document.querySelectorAll("#players .t-said")) el.remove();
+    this.asked = o ? o.id : null;
+    if (!o) return;
+    Object.entries(o.said).forEach(([c, yes], i) => {
+      const el = document.createElement("span");
+      el.className = `t-said ${yes ? "yes" : ""}`; el.textContent = yes ? "\u2713 Yes" : "\u2715 No";
+      this.row(c)?.querySelector(".tags").append(el);
+      if (move) el.animate([{ scale: .6, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 160, delay: (220 + i * 90) / this.rate, fill: "backwards", easing: "ease-out" });
+    });
+  }
+  // The whole haggle as one line that opens
+  talkLine(to) {
+    const all = offersOf(this.events, talkFrom(this.events, to), to), who = this.events.slice(0, to).findLast((e) => e.type === "diceRolled")?.player || this.state.current;
+    if (!all.length) return null;
+    const own = all.filter((o) => o.by === who), counters = all.length - own.length, rivals = this.info.order.filter((c) => !this.state.players[c].left).length - 1;
+    const over = all.every((o) => o.shut || Object.keys(o.said).length >= (o.by === who ? rivals : 1)), yes = all.some((o) => o.deal || Object.values(o.said).includes(true));
+    const says = own.length ? `made ${plural(own.length, "offer")}${counters ? `, got ${plural(counters, "counter-offer")}` : ""}` : `got ${plural(counters, "counter-offer")}`;
+    const mark = (o) => Object.entries(o.said).map(([c, y]) => `<span class="${y ? "yes" : ""}"><span class="who" style="--c:${pcol(c)}"><span class="sr">${esc(this.names[c]?.name || c)}</span></span>${y ? "yes" : "no"}</span>`).join("") || "<span>no answer</span>";
+    return { last: folded(all).at(-1), html: `<details><summary>${this.name(who)} ${says}${over && !yes ? ", no takers" : ""}</summary><ul>${folded(all).map((o) => `<li>${o.by === who ? "" : `${this.name(o.by)} `}${cards(o.give)} for ${cards(o.want)}${o.n > 1 ? ` <small>${o.n} times</small>` : ""}<p>${mark(o)}</p></li>`).join("")}</ul></details>` };
+  }
+
   act(ev, now) {
     const c = ev.player, t = 1 / this.rate, cost = COST[ev.type], bank = mid($("bank"));
     const home = () => mid(this.row(c).querySelector(".nm"));
-    const pay = (res) => Promise.all(list(res).map((r, i, all) => this.fly(this.card(this.sees(c) ? r : "back"), this.slot(c, this.sees(c) ? r : "back", all.slice(0, i).filter((x) => x === r).length), bank, { ms: 480, lift: 34, sm: 1.2, s1: .8, delay: i * 60 })));
+    const pay = (res, heard = .7) => Promise.all(list(res).map((r, i, all) => this.fly(this.card(r), this.slot(c, r, all.slice(0, i).filter((x) => x === r).length), bank, { ms: 480, lift: 34, sm: 1.2, s1: .8, delay: i * 60, off: "slide", land: "card", loud: heard / Math.sqrt(all.length) })));
     // Cards on their way are owed to the hand until they land in it. Production and trades are public, so they fly face up
     const gain = (who, res, from, { delay = 0, ...o } = {}) => {
       const owed = this.owed[who] = this.owed[who] || {}, rs = list(res);
       for (const r of rs) owed[r] = (owed[r] || 0) + 1;
-      return Promise.all(rs.map((r, i) => this.fly(this.card(r), typeof from === "function" ? from(r, i) : from, () => this.slot(who, this.sees(who) ? r : "back"), { sm: 1.2, ...o, delay: delay + i * 80 })
+      return Promise.all(rs.map((r, i) => this.fly(this.card(r), typeof from === "function" ? from(r, i) : from, () => this.slot(who, r), { sm: 1.2, off: "slide", land: "card", bend: 1 + Math.min(i, 5) * .05, loud: 1 / Math.sqrt(rs.length), ...o, delay: delay + i * 80 })
         .then(() => { if (now()) { owed[r]--; this.drawHand(who, true); } })));
     };
-    const place = (art, at, turn = 0) => this.fly(this.art(art), home(), () => this.board.page(at), { ms: 640, lift: 70, s0: .55, sm: 1.45, r0: turn - 50, r1: turn })
+    const place = (what, art, at, turn = 0) => this.fly(this.art(art), home(), () => this.board.page(at), { off: "lift", land: what, touch: 1, ms: 640, lift: 70, s0: .55, sm: 1.45, r0: turn - 50, r1: turn })
       .then(() => { if (!now()) return; for (const el of this.board.render(this.state)) this.board.thump(el); this.drawScores(); });
 
     switch (ev.type) {
       case "diceRolled":
-        return this.throwDice(home(), ev).then(() => { if (now()) { this.say(ev); this.board.roll(ev.die1 + ev.die2); } });
+        return this.throwDice(home(), ev).then(() => { if (!now()) return;
+          const lit = this.board.roll(ev.die1 + ev.die2);
+          this.say(ev);
+          this.total(ev.die1 + ev.die2, true);
+          if (ev.die1 + ev.die2 === 7) this.seven();
+          // The tiles that pay ring as they lift
+          lit.forEach((x, i) => this.note(i * 2, { gain: .45, after: 40 + i * 70, x: side(x) }));
+        });
       case "resourcesProduced": {
-        const due = Object.fromEntries(Object.entries(ev.production || {}).map(([k, r]) => [k, { ...r }])), all = [];
+        const due = Object.fromEntries(Object.entries(ev.production || {}).map(([k, r]) => [k, { ...r }])), all = [], heard = new Set();
         for (const s of this.board.sources(this.state, ev.diceTotal)) {
           const n = Math.min(s.n, due[s.color]?.[s.res] || 0), at = this.board.page(s.xy);
           if (!n) continue;
           due[s.color][s.res] -= n;
-          all.push(gain(s.color, { [s.res]: n }, (r, k) => [at[0] + (k - (n - 1) / 2) * 20, at[1]], { rise: 44, ms: 950, delay: all.length * 45 }));
+          if (!heard.has(s.res)) this.sound(s.res, { x: side(at[0]), after: heard.size * 90 + 30 }); // the land itself, once a roll
+          heard.add(s.res);
+          all.push(gain(s.color, { [s.res]: n }, (r, k) => [at[0] + (k - (n - 1) / 2) * 20, at[1]], { rise: 44, ms: 950, delay: all.length * 45, loud: .8 / Math.sqrt(all.length + n), bend: 1 + Math.min(all.length, 6) * .04 }));
         }
         this.drawHands();
         return Promise.all(all);
       }
       case "setupResourcesGranted": {
         const b = [...this.state.buildings].reverse().find((x) => x.player === c), tiles = b ? this.board.around(b.v) : [];
+        list(ev.resources).forEach((r, i) => this.sound(r, { after: 30 + i * 90 }));
         const go = gain(c, ev.resources, (r) => { const i = tiles.findIndex((x) => TERRAIN[x.terrain] === r); return this.board.page(i < 0 ? [0, 0] : hexXY(tiles.splice(i, 1)[0].location)); }, { rise: 40, ms: 800 });
         this.drawHand(c);
         return go;
@@ -233,16 +322,16 @@ class Match {
       case "setupSettlementPlaced": case "settlementBuilt": case "cityBuilt": case "setupRoadPlaced": case "roadBuilt": case "freeRoadPlaced": {
         const off = cost && pay(cost), road = ev.vertices && roadAt({ va: ev.vertices[0], vb: ev.vertices[1] });
         this.drawHand(c);
-        return Promise.all([off, wait(cost ? 260 * t : 0).then(() => (road ? place(roadArt(c), [road.x, road.y], road.turn) : place(building(ev.type === "cityBuilt", c), vertXY(ev.vertex))))]);
+        return Promise.all([off, wait(cost ? 260 * t : 0).then(() => (road ? place("road", roadArt(c), [road.x, road.y], road.turn) : place(ev.type === "cityBuilt" ? "city" : "house", building(ev.type === "cityBuilt", c), vertXY(ev.vertex))))]);
       }
       case "devCardBought": {
-        const off = pay(cost), kind = this.sees(c) && ev.card ? ev.card : "dev";
+        const off = pay(cost), kind = ev.card || "dev";
         this.owed[c] = { [ev.card || "dev"]: 1 };
         this.drawHand(c);
-        return Promise.all([off, wait(380 * t).then(() => this.fly(this.card(kind), bank, () => this.slot(c, kind), { ms: 620, lift: 60 })).then(() => this.paid(c, now))]);
+        return Promise.all([off, wait(380 * t).then(() => this.fly(this.card(kind), bank, () => this.slot(c, kind), { ms: 620, lift: 60, off: "slide", land: "flip" })).then(() => this.paid(c, now))]);
       }
-      case "robberMoved": return ev.location ? this.board.robber(ev.location, 820 * t) : Promise.resolve();
-      case "knightPlayed": return this.reveal(c, "knight").then(() => { if (now() && ev.location) { this.drawScores(); return this.board.robber(ev.location, 780 * t); } });
+      case "robberMoved": return ev.location ? this.haunt(ev.location, 820) : Promise.resolve();
+      case "knightPlayed": return this.reveal(c, "knight").then(() => { if (now() && ev.location) { this.drawScores(); return this.haunt(ev.location, 780); } });
       case "roadBuildingPlayed": return this.reveal(c, "roadBuilding");
       case "yearOfPlentyPlayed": {
         const got = {};
@@ -251,7 +340,7 @@ class Match {
         return this.reveal(c, "yearOfPlenty").then(() => { if (!now()) return; this.owed[c] = {}; return gain(c, got, bank); });
       }
       case "monopolyPlayed": {
-        const from = Object.entries(ev.collected || {}).flatMap(([who, n]) => Array.from({ length: n }, (_, i) => this.slot(who, this.sees(who) ? ev.resource : "back", i)));
+        const from = Object.entries(ev.collected || {}).flatMap(([who, n]) => Array.from({ length: n }, (_, i) => this.slot(who, ev.resource, i)));
         this.owed[c] = { [ev.resource]: from.length };
         return this.reveal(c, "monopoly").then(() => {
           if (!now()) return;
@@ -262,37 +351,49 @@ class Match {
         });
       }
       case "resourceStolen": {
-        const open = ev.resource && (!this.seat || this.seat === c || this.seat === ev.target), r = open ? ev.resource : "back", from = this.slot(ev.target, this.sees(ev.target) ? r : "back");
-        this.owed[c] = { [ev.resource || "back"]: 1 };
+        const r = ev.resource || "back", from = this.slot(ev.target, r);
+        this.owed[c] = { [r]: 1 };
         this.drawHand(ev.target); this.drawHand(c);
-        return this.fly(this.card(r), from, () => this.slot(c, this.sees(c) ? r : "back"), { ms: 820, lift: 46, sm: 1.5 }).then(() => this.paid(c, now));
+        return this.fly(this.card(r), from, () => this.slot(c, r), { ms: 820, lift: 46, sm: 1.5, off: "steal", land: "card" }).then(() => this.paid(c, now));
       }
-      case "resourcesDiscarded": { const off = pay(ev.resources); this.drawHand(c); return off; }
+      case "resourcesDiscarded": { const off = pay(ev.resources, 0); this.sound("discard", { x: side(home()[0]) }); this.drawHand(c); return off; }
       case "bankTradeExecuted": {
         const off = pay(ev.offering), go = gain(c, ev.requesting, bank, { delay: 430 });
+        this.sound("coin", { after: 400, x: side(bank[0]) });
         this.drawHand(c);
         return Promise.all([off, go]);
       }
       case "tradeExecuted": {
-        const spots = (who, res) => list(res).map((r, i) => this.slot(who, this.sees(who) ? r : "back", i)), out = spots(c, ev.offering), back = spots(ev.partner, ev.requesting);
+        const spots = (who, res) => list(res).map((r, i) => this.slot(who, r, i)), out = spots(c, ev.offering), back = spots(ev.partner, ev.requesting);
         const go = [gain(ev.partner, ev.offering, (r, i) => out[i], { ms: 760 }), gain(c, ev.requesting, (r, i) => back[i], { ms: 760 })];
         this.drawHand(c); this.drawHand(ev.partner);
+        this.note(2, { after: 700, gain: .4 }); this.note(4, { after: 790, gain: .4 }); // a deal, agreed
         return Promise.all(go);
       }
       case "longestRoadAwarded": case "largestArmyAwarded": {
         if (!c) return Promise.resolve();
         const el = document.createElement("div"), road = ev.type === "longestRoadAwarded";
         el.className = "award"; el.textContent = road ? "Longest road" : "Largest army";
+        this.sound(road ? "longroad" : "army");
         if (road) { this.board.focus(c); setTimeout(() => this.board.focus(null), 1500 * t); }
         return this.fly(el, this.board.page([0, 0]), () => mid(this.row(c).querySelector(".tags")), { ms: 1250, rise: 24, lift: 30, s1: .7, sm: 1.25 });
       }
+      case "turnEnded": this.sound("turn"); return Promise.resolve();
+      case "playerLeft": this.sound("leave"); return Promise.resolve();
       default: return Promise.resolve();
     }
+  }
+  // The robber goes up without a sound and comes down with one
+  haunt(to, ms) {
+    const from = this.board.robberAt, moved = this.board.robber(to, ms / this.rate), x = side(this.board.page(hexXY(to))[0]);
+    if (from && from.key !== this.board.robberAt.key) { this.sound("lift", { x, bend: .7 }); this.sound("robber", { x, after: ms }); }
+    return moved;
   }
   paid(c, now) { if (now()) { this.owed[c] = {}; this.drawHand(c, true); } }
 
   // Move something through the air along a curve. `to` may be a function, so it is measured on take-off
-  fly(node, from, to, { ms = 600, delay = 0, lift = 50, rise = 0, s0 = 1, s1 = 1, sm = 1.15, r0 = 0, r1 = 0 } = {}) {
+  // off and land: what it sounds like when it leaves and arrives. touch: how far through it is when it is seen to arrive
+  fly(node, from, to, { ms = 600, delay = 0, lift = 50, rise = 0, s0 = 1, s1 = 1, sm = 1.15, r0 = 0, r1 = 0, off, land, touch = .94, loud = 1, bend = 1 } = {}) {
     const end = typeof to === "function" ? to() : to, up = rise ? .34 : 0, a = [from[0], from[1] - rise], c = [(a[0] + end[0]) / 2, Math.min(a[1], end[1]) - lift], z = node.dataset.sized ? 1 : zoom(), frames = [];
     const at = (x, y, s, r, opacity, offset) => frames.push({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) rotate(${r.toFixed(1)}deg) scale(${(s * z).toFixed(3)})`, opacity, offset });
     // Cards coming off a tile rise and hang a moment before they leave
@@ -301,6 +402,8 @@ class Match {
       const k = i / 16, e = inOut(k), q = 1 - e, s = rise ? sm + (s1 - sm) * e : s0 + (s1 - s0) * e + Math.sin(Math.PI * e) * (sm - Math.max(s0, s1));
       at(q * q * a[0] + 2 * q * e * c[0] + e * e * end[0], q * q * a[1] + 2 * q * e * c[1] + e * e * end[1], s, r0 + (r1 - r0) * e, 1, up + (1 - up) * k);
     }
+    if (off && loud) this.sound(off, { after: delay + ms * up, x: side(from[0]), gain: loud });
+    if (land && loud) this.sound(land, { after: delay + ms * touch, x: side(end[0]), gain: loud, bend });
     node.classList.add("fly");
     this.air.append(node);
     const drop = () => node.remove();
@@ -320,10 +423,13 @@ class Match {
   }
   // A development card is played: it comes up to the middle of the board to be read
   reveal(color, kind) {
-    const z = zoom(), e = this.card(kind), at = this.board.page([0, -10]), from = this.slot(color, this.sees(color) && this.held(color, kind) ? kind : "dev");
+    const z = zoom(), e = this.card(kind), at = this.board.page([0, -10]), from = this.slot(color, this.held(color, kind) ? kind : "dev");
     this.drawHand(color);
     e.classList.add("big", "fly"); e.insertAdjacentHTML("beforeend", `<b>${DEV[kind]}</b>`);
     this.air.append(e);
+    this.sound("flip", { after: 120 });
+    this.sound({ knight: "knight", roadBuilding: "hammer", yearOfPlenty: "plenty", monopoly: "monopoly" }[kind], { after: 380 });
+    if (kind === "yearOfPlenty") [0, 2, 4].forEach((n, i) => this.note(n, { after: 400 + i * 90, gain: .5 }));
     const T = (p, s, r = 0) => `translate(${p[0]}px,${p[1]}px) translate(-50%,-50%) perspective(600px) rotateY(${r}deg) scale(${s * z})`, drop = () => e.remove();
     return e.animate([{ transform: T(from, .28, 180), easing: "cubic-bezier(.2,.8,.2,1)" }, { transform: T(at, 1), offset: .42 }, { transform: T(at, 1.03), offset: .84, opacity: 1, easing: "ease-in" }, { transform: T([at[0], at[1] - 24], .92), opacity: 0 }], { duration: 1200 / this.rate, fill: "both" }).finished.then(drop, drop);
   }
@@ -332,29 +438,46 @@ class Match {
   faceUp(n) { const [x, y] = FACE[n] || [0, 0]; return `rotateX(-18deg) rotateY(20deg) rotateX(${x}deg) rotateY(${y}deg)`; }
   restDice() {
     const d = this.state.dice;
-    $("dice").classList.toggle("off", !d);
+    $("dice").classList.toggle("off", !d); this.total(d ? d[0] + d[1] : 0);
     if (d) document.querySelectorAll("#dice .cube").forEach((c, i) => { c.style.transform = this.faceUp(d[i]); });
   }
+  // What the dice came to, above them once they lie still
+  total(n, fresh) {
+    let el = $("total");
+    if (!el) { el = document.createElement("b"); el.id = "total"; el.setAttribute("aria-hidden", "true"); $("dice").append(el); }
+    el.textContent = n || ""; el.hidden = !n; el.classList.toggle("seven", n === 7);
+    if (n && fresh && !REDUCED) el.animate([{ scale: .3, opacity: 0 }, { scale: 1.25, opacity: 1, offset: .55 }, { scale: 1 }], { duration: 360 / this.rate, easing: "cubic-bezier(.2,.8,.3,1)" });
+  }
+  // A seven pays nobody and wakes the robber: a deep knock, and two low bells that fall and do not agree
+  seven() {
+    this.sound("robber", { bend: .55, gain: .9 });
+    this.sound("note", { bend: 2 ** (-11 / 12), gain: 1.3, after: 60 });
+    this.sound("note", { bend: 2 ** (-17 / 12), gain: 1.6, after: 300 });
+    this.sound("note", { bend: 2 ** (-16 / 12), gain: .8, after: 300, x: .4 });
+  }
   throwDice(from, ev) {
-    $("dice").classList.remove("off");
+    $("dice").classList.remove("off"); this.total(0);
     return Promise.all([...document.querySelectorAll("#dice .die")].map((d, i) => {
       const to = mid(d), z = d.getBoundingClientRect().width / d.offsetWidth, dx = (from[0] - to[0]) / z, dy = (from[1] - to[1]) / z, cube = d.firstElementChild, end = this.faceUp([ev.die1, ev.die2][i]), duration = (760 + i * 110) / this.rate, fs = [];
       cube.style.transform = end;
       cube.animate([{ transform: `rotateX(${560 + i * 130}deg) rotateY(${-480 + i * 200}deg) ${end}` }, { transform: `rotateX(0deg) rotateY(0deg) ${end}` }], { duration, easing: "cubic-bezier(.15,.6,.35,1)" });
       for (let k = 0; k <= 16; k++) { const t = k / 16, e = 1 - (1 - t) ** 2, hop = Math.abs(Math.cos(t * Math.PI * 2.5)) * (1 - t) ** 1.5 * Math.min(1, t * 6); fs.push({ transform: `translate(${dx * (1 - e)}px,${dy * (1 - e) - hop * 80}px) scale(${1 + hop * .3})` }); }
+      // Each die touches the table three times, softer every time
+      [[.2, 1], [.6, .55], [.98, .25]].forEach(([k, gain]) => this.sound("dice", { after: (760 + i * 110) * k, gain, x: side(from[0] + (to[0] - from[0]) * k), bend: 1 + i * .09 }));
       return d.animate(fs, { duration }).finished.catch(() => {});
     }));
   }
 
   /* ---- Words ---- */
   name(c) { return `<span class="who" style="--c:${pcol(c)}">${esc(this.names[c]?.name || c)}</span>`; }
-  say(ev, quiet) {
-    if (ev.type === "resourceStolen" && this.seat && this.seat !== ev.player && this.seat !== ev.target) ev = { ...ev, resource: null };
-    const log = $("log"), li = document.createElement("li"), html = tell(ev, (c) => this.name(c)), now = $("now");
+  say(ev, quiet, at) {
+    const talk = TALK.test(ev.type) && this.talkLine(at), log = $("log"), html = talk ? talk.html : tell(ev, (c) => this.name(c)), now = $("now");
     if (!html) return;
+    const start = talk ? String(talkFrom(this.events, at)) : "", same = talk && log.lastElementChild?.dataset.talk === start && log.lastElementChild, li = same || document.createElement("li"), open = same && same.firstChild.open;
     li.innerHTML = html;
-    now.innerHTML = `<span>${html}</span>`;
-    if (!quiet && !REDUCED && this.rate < 5) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+    if (talk) { li.dataset.talk = start; li.firstChild.open = open; if (quiet) this.offer(talk.last); if (same) return; }
+    else { if (quiet) this.answers(); now.innerHTML = `<span>${html}</span>`; }
+    if (!talk && !quiet && !REDUCED && this.rate < 5) now.firstChild.animate([{ transform: "translateY(60%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
     if (BIG.test(ev.type)) li.classList.add("big");
     if (!quiet) li.classList.add("new");
     const follow = !quiet && log.scrollHeight - log.scrollTop - log.clientHeight <= 4;
@@ -365,9 +488,10 @@ class Match {
 
   /* ---- Players and their cards ---- */
   row(c) { return document.querySelector(`#players [data-c="${c}"]`); }
-  handOf(c) { return this.seat === c ? $("tray").querySelector(".hand") : this.row(c).querySelector(".hand"); }
-  // Spectators see every hand. From a bot's seat, only its own
-  sees(c) { return !this.seat || this.seat === c; }
+  // A phone has no tray: the seat's own hand is on the same screen
+  handOf(c) { return this.seat === c && $("tray").offsetParent ? $("tray").querySelector(".hand") : this.row(c).querySelector(".hand"); }
+  // A move as it looks from the chosen seat. Hands stay open: all but some steals can be counted by anyone, and in 1v1 every card can
+  seen(ev) { return this.seat ? asSeen(ev, this.seat) : ev; }
   // Page position of a card in a hand, or of where it would go
   slot(c, kind, i = 0) {
     const h = this.handOf(c), same = [...h.children].filter((x) => x.dataset.r === kind), el = same[same.length - 1 - i] || same[0];
@@ -377,19 +501,14 @@ class Match {
   }
   holding(c) {
     const p = this.state.players[c], o = this.owed[c] || {}, out = [], devs = Object.keys(DEV), add = (kind, n) => { for (let i = 0; i < n; i++) out.push(kind); };
-    if (this.sees(c)) {
-      for (const r of RES) add(r, (p.hand[r] || 0) - (o[r] || 0));
-      add("back", p.unknown - (o.back || 0));
-      for (const d of devs) add(d, (p.dev[d] || 0) - (o[d] || 0));
-      add("dev", p.devUnknown - (o.dev || 0));
-    } else {
-      const due = (ks) => ks.reduce((s, k) => s + (o[k] || 0), 0);
-      add("back", handSize(p) - due([...RES, "back"])); add("dev", devSize(p) - due([...devs, "dev"]));
-    }
+    for (const r of RES) add(r, (p.hand[r] || 0) - (o[r] || 0));
+    add("back", p.unknown - (o.back || 0));
+    for (const d of devs) add(d, (p.dev[d] || 0) - (o[d] || 0));
+    add("dev", p.devUnknown - (o.dev || 0));
     return out;
   }
   drawHand(c, landed) {
-    const el = this.handOf(c), hand = this.holding(c), w = this.seat === c ? 46 : 31, seen = {}, isDev = (k) => k === "dev" || !!DEV[k];
+    const el = this.handOf(c), hand = this.holding(c), w = parseFloat(getComputedStyle(el).getPropertyValue("--cw")) || 31, seen = {}, isDev = (k) => k === "dev" || !!DEV[k];
     // Same cards overlap, different ones sit apart; a big hand closes up until it fits
     let x = 0;
     const xs = hand.map((k, i) => { if (i) x += k === hand[i - 1] ? w * .42 : w + (isDev(k) && !isDev(hand[i - 1]) ? 12 : 4); return x; });
@@ -418,7 +537,7 @@ class Match {
     box.innerHTML = `<i class="mark" aria-hidden="true"></i>${s.order.map((c) => `<article class="pl" data-c="${esc(c)}" style="--c:${pcol(c)}">
       <a class="nm" href="${botUrl(this.names[c]?.botId || "")}">${nm(c)}</a>
       <div class="vp"><b></b><small>/${Number(this.info.goal)}</small></div>
-      <p class="tags"><span class="t-road"></span><span class="t-army"></span></p>
+      <p class="tags"><span class="t-army"></span><span class="t-road"></span></p>
       <button class="seat" data-seat="${esc(c)}" aria-pressed="false" aria-label="Watch from ${nm(c)}'s seat">${icon("eye")}</button>
       <div class="hand" role="img"></div></article>`).join("")}`;
     for (const el of box.querySelectorAll(".pl")) {
@@ -429,27 +548,37 @@ class Match {
   }
   sit(c) {
     this.seat = this.seat === c ? null : c;
-    this.calm();
     for (const h of document.querySelectorAll("#players .hand,#tray .hand")) h.replaceChildren();
     $("tray").hidden = !this.seat;
     $("seated").innerHTML = this.seat ? `Watching as ${this.name(c)}` : "";
-    for (const b of document.querySelectorAll("#players [data-seat]")) b.setAttribute("aria-pressed", b.dataset.seat === this.seat);
-    this.settle();
+    // An open eye where every card is seen, a crossed one where some are now face down
+    for (const b of document.querySelectorAll("#players [data-seat]")) { b.setAttribute("aria-pressed", b.dataset.seat === this.seat); b.innerHTML = icon(this.seat && b.dataset.seat !== this.seat ? "shut" : "eye"); }
+    // Everything so far, over again through these eyes, the race and the timeline too
+    const at = this.pos, all = this.events.splice(0);
+    Object.assign(this, { series: [], parts: [], turns: [], head: newState(this.info.order, this.info.board) });
+    this.push(all);
+    if (at < 0) return this.settle();
+    this.pos = Infinity; this.seek(at);
   }
 
   drawTurn() {
     const s = this.state, el = this.row(s.current);
     for (const p of document.querySelectorAll("#players .pl")) p.classList.toggle("turn", p === el && !s.winner);
-    if (el) $("players").querySelector(".mark").style.cssText = `height:${el.offsetHeight}px;transform:translateY(${el.offsetTop}px);--c:${pcol(s.current)}`;
+    if (el) $("players").querySelector(".mark").style.cssText = `height:${el.offsetHeight}px;width:${el.offsetWidth}px;transform:translate(${el.offsetLeft}px,${el.offsetTop}px);--c:${pcol(s.current)}`;
   }
   drawScores() {
     const s = this.state;
     for (const c of s.order) {
-      const p = s.players[c], el = this.row(c), b = el.querySelector(".vp b"), v = p.vp + (this.sees(c) ? p.hiddenVp : 0), was = b.textContent;
+      const p = s.players[c], el = this.row(c), b = el.querySelector(".vp b"), v = p.vp + p.hiddenVp, was = b.textContent;
       if (was !== String(v)) {
         b.textContent = v;
         if (was !== "" && !REDUCED) {
           b.animate([{ transform: `translateY(${v > was ? 70 : -70}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 340, easing: "cubic-bezier(.2,1.4,.4,1)" });
+          if (this.playing && !this.jumping && this.inView()) {
+            // Points ring higher the closer they bring a bot to winning, and fall when they are lost
+            const top = (x) => Math.round(x * 10 / this.info.goal);
+            if (v > was) this.note(top(v), { after: 60, gain: .8, x: .5 }); else { this.note(top(was), { gain: .4, x: .5 }); this.note(top(v), { after: 130, gain: .4, x: .5 }); }
+          }
           if (v > was && this.playing) {
             const i = document.createElement("i");
             i.className = "plus"; i.textContent = `+${v - was}`; i.onanimationend = () => i.remove();
@@ -457,28 +586,31 @@ class Match {
           }
         }
       }
-      const tag = (q, held, text, n) => { const x = el.querySelector(q); x.classList.toggle("held", held); x.textContent = n ? text : ""; };
-      tag(".t-road", p.longestRoad, p.longestRoad ? `Longest road ${p.road}` : `Road ${p.road}`, p.road);
-      const army = el.querySelector(".t-army");
-      army.classList.toggle("held", p.largestArmy);
-      army.innerHTML = icon("army") + p.knights;
-      army.setAttribute("aria-label", (p.largestArmy ? "Largest army, " : "") + plural(p.knights, "knight"));
-      army.title = army.getAttribute("aria-label");
+      const tag = (q, held, art, n, says) => { const x = el.querySelector(q); x.classList.toggle("held", held); x.innerHTML = `${icon(art)}<b>${n}</b>`; x.setAttribute("aria-label", says); x.title = says; };
+      tag(".t-army", p.largestArmy, "army", p.knights, `${p.largestArmy ? "Largest army, " : ""}${plural(p.knights, "knight")}`);
+      tag(".t-road", p.longestRoad, "roads", p.road, `${p.longestRoad ? "Longest road" : "Road"}, ${p.road} long`);
       el.classList.toggle("gone", p.left);
       el.classList.toggle("won", s.winner === c);
     }
     this.drawRows();
   }
   drawBank() {
-    const { counts, left } = this.bankStock();
-    const bank = $("bank");
-    bank.replaceChildren(...[...RES, "dev"].map((r, i) => {
-      const card = this.card(r), badge = document.createElement("b");
-      badge.textContent = r === "dev" ? left : counts?.[i] ?? "?";
-      card.append(badge);
-      return card;
-    }));
-    bank.setAttribute("aria-label", "Bank. " + RES.map((r, i) => r + " " + (counts?.[i] ?? "unknown")).join(", ") + ", development cards " + left);
+    const { counts, by, hidden, deck } = this.bankStock(), bank = $("bank"), kinds = Object.keys(DEV), now = JSON.stringify([counts, by, hidden, deck]);
+    if (bank.dataset.now === now) return; // what is pointed at stays
+    bank.dataset.now = now;
+    const row = (name, sub, kinds, n) => {
+      const el = document.createElement("div"), head = document.createElement("span");
+      head.innerHTML = `${name}<small>${sub}</small>`;
+      el.append(head, ...kinds.map((r, i) => {
+        const card = this.card(r), badge = document.createElement("b");
+        card.dataset.k = r; badge.textContent = n(r, i) ?? "?"; card.classList.toggle("out", n(r, i) === 0);
+        card.append(badge);
+        return card;
+      }));
+      return el;
+    };
+    bank.replaceChildren(row("Bank", "cards", RES, (r, i) => counts?.[i]), row("Dev cards", hidden ? `${deck} + ${hidden} hidden` : `${deck} left`, kinds, (d) => by[d]));
+    bank.setAttribute("aria-label", `Bank. ${RES.map((r, i) => `${r} ${counts?.[i] ?? "unknown"}`).join(", ")}. Development cards left: ${kinds.map((d) => `${DEV[d].toLowerCase()} ${by[d]}`).join(", ")}. ${deck} in the deck${hidden ? `, ${hidden} face down in hands` : ""}`);
   }
   drawPlayers() { this.drawBank(); this.drawScores(); this.drawHands(); this.drawTurn(); }
 
@@ -547,7 +679,7 @@ class Match {
   // The timeline: drag to move; pointing at it shows the race as it stood then
   timeline() {
     const track = $("time"), inp = $("scrub"), peek = track.querySelector(".peek");
-    inp.oninput = () => { this.peekAt = null; this.resume = this.resume || this.playing; this.pause(); hold(); this.seek(Number(inp.value)); };
+    inp.oninput = () => { this.peekAt = null; this.resume = this.resume || this.playing; this.pause(); hold(); const was = this.state.turn; this.seek(Number(inp.value)); if (this.state.turn !== was) Sound.play("turn", { keep: true }); };
     inp.onchange = () => { if (this.resume) { this.resume = false; this.play(); } };
     track.onpointermove = (e) => {
       if (e.pointerType === "touch" || !this.series.length) return;
@@ -568,30 +700,46 @@ class Match {
   controls() {
     const el = $("controls");
     el.innerHTML = `<button data-a="prev" aria-label="Previous turn">${ui("prev")}</button><button data-a="play" class="main" aria-label="Play"></button><button data-a="next" aria-label="Next turn">${ui("next")}</button>
-      <button data-a="speed" aria-label="Playback speed"></button><button data-a="live">Jump to live</button><div id="time" class="track"><div class="bar-t"><i></i></div><div id="dots" aria-hidden="true"></div><i class="knob"></i><div class="peek" aria-hidden="true"></div><input id="scrub" type="range" min="0" step="1" aria-label="Match position"></div><button data-a="share">${ui("link")}<span>Share</span></button>`;
+      <button data-a="speed" aria-label="Playback speed"></button><button data-a="sound"></button><button data-a="live">Jump to live</button><div id="time" class="track"><div class="bar-t"><i></i></div><div id="dots" aria-hidden="true"></div><i class="knob"></i><div class="peek" aria-hidden="true"></div><input id="scrub" type="range" min="0" step="1" aria-label="Match position"></div><button data-a="share">${ui("link")}<span>Share</span></button>`;
     this.timeline();
     const act = {
       play: () => { if (this.playing) { hold(); this.pause(); } else this.play(); },
       prev: () => { hold(); this.turn(-1); },
       next: () => { hold(); this.turn(1); },
       speed: () => { this.speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[this.speed]; this.status(); },
+      sound: () => Sound.toggle(),
       live: () => { if (!OWN_PAGE) chosen = null; this.seek(this.events.length - 1); this.play(); player.focus({ preventScroll: true }); },
       share: async () => {
         const t = el.querySelector("[data-a=share] span");
         try { await navigator.clipboard.writeText(location.origin + gameUrl(this.info.id)); t.textContent = "Link copied"; } catch { t.textContent = "Couldn't copy"; }
-        setTimeout(() => { t.textContent = "Share"; }, 1600);
+        t.className = "said";
+        setTimeout(() => { t.textContent = "Share"; t.className = ""; }, 1600);
       },
     };
-    el.onclick = (e) => { const b = e.target.closest("button"); if (b && this.info) act[b.dataset.a](); };
+    el.onclick = (e) => { const b = e.target.closest("button"); if (!b || !this.info) return; if (b.dataset.a !== "sound") Sound.play("click", { keep: true }); if (!this.step?.(b.dataset.a)) act[b.dataset.a](); };
     // The keys belong to whoever is in the player, and there not to what uses them itself. A click on the board puts you in it
     const player = document.querySelector("#watch .pan");
     player.tabIndex = -1;
+    const ask = document.createElement("button");
+    ask.id = "ask"; ask.type = "button"; ask.dataset.a = "sound"; ask.innerHTML = `${ui("sound")}<span>Turn on sound</span>`;
+    $("dice").parentElement.append(ask);
+    const speaker = () => {
+      const on = Sound.ready();
+      for (const b of document.querySelectorAll("[data-a=sound]:not(#ask)")) { b.innerHTML = ui(on ? "sound" : "quiet"); b.title = on ? "Turn sound off (M)" : "Turn sound on (M)"; b.setAttribute("aria-label", "Sound"); b.setAttribute("aria-pressed", on); }
+      // It leaves once pressed. By keyboard you go on to the button that turns sound off again, by mouse to the player
+      const next = !Sound.offer && document.activeElement === ask && (ask.matches(":focus-visible") && [...document.querySelectorAll("[data-a=sound]:not(#ask)")].find((b) => b.offsetWidth) || player);
+      ask.hidden = !Sound.offer;
+      if (next) next.focus({ preventScroll: true });
+    };
+    document.addEventListener("sound", speaker); speaker();
+    // The one on the board and the one in Review are outside the controls
+    document.addEventListener("click", (e) => { const b = e.target.closest("[data-a=sound]"); if (b && !el.contains(b)) Sound.toggle(); });
     player.addEventListener("keydown", (e) => {
       if (!this.info || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.target.closest(`input,textarea,select,summary,[contenteditable],#log${e.key === " " ? ",button,a" : ""}`)) return;
-      const a = { " ": "play", ArrowLeft: "prev", ArrowRight: "next" }[e.key];
-      if (a) { e.preventDefault(); act[a](); }
+      const a = { " ": "play", ArrowLeft: "prev", ArrowRight: "next", m: "sound" }[e.key];
+      if (a) { e.preventDefault(); if (!this.step?.(a)) act[a](); } // step: review goes by decisions, not turns
     });
-    document.addEventListener("click", (e) => { const b = e.target.closest("[data-seat]"); if (b && this.info) this.sit(b.dataset.seat || this.seat); });
+    document.addEventListener("click", (e) => { const b = e.target.closest("[data-seat]"); if (b && this.info) { Sound.play("click", { keep: true }); this.sit(b.dataset.seat || this.seat); } });
     new ResizeObserver(() => { if (this.info) { this.drawHands(); this.drawTurn(); } }).observe($("players"));
   }
 
@@ -611,7 +759,9 @@ class Match {
     $("winner")?.remove();
     const c = this.state.winner;
     $("board").insertAdjacentHTML("beforeend", `<div id="winner" style="--c:${pcol(c)}"><i></i><span>Winner</span><b class="serif">${esc(this.names[c]?.name || c)}</b></div>`);
+    if (fresh && this.inView()) { this.calm(); Sound.play("win", { keep: true }); }
     if (!fresh || REDUCED || document.hidden) return;
+    Sound.play("confetti", { after: .05, keep: true });
     const [x, y] = this.board.page([0, 0]);
     for (let i = 0; i < 26; i++) {
       const h = document.createElement("i"), a = i / 26 * Math.PI * 2, d = 120 + (i * 53 % 150);
@@ -641,13 +791,17 @@ class Match {
     return `${who}<p>${b.city ? "City, 2 cards each time" : "Settlement, 1 card each time"}</p><p class="row">${ts.map((t) => `<span>${small(TERRAIN[t.terrain])} on <b>${t.number}</b></span>`).join("")}</p>`;
   }
   bankStock() {
-    const all = Object.values(this.state.players), sure = !this.seat && all.every((p) => !p.unknown), bought = this.events.slice(0, this.pos + 1).filter((e) => e.type === "devCardBought").length;
+    const all = Object.values(this.state.players), sure = all.every((p) => !p.unknown);
     const counts = sure ? RES.map(r => 19 - all.reduce((n, p) => n + (p.hand[r] || 0), 0)) : null;
-    return { counts, left: 25 - bought, total: 95 - all.reduce((n, p) => n + handSize(p), 0) };
+    return { ...devStock(this.state), counts, total: 95 - all.reduce((n, p) => n + handSize(p), 0) };
   }
-  onBank() {
-    const { counts, left, total } = this.bankStock();
-    return `<b>The bank</b>${counts ? `<p class="row">${RES.map((r,i) => `<span>${small(r)} <b>${counts[i]}</b></span>`).join("")}</p>` : `<p>${total} resource cards</p>`}<p>${plural(left, "development card")} left</p>`;
+  onBank(el) {
+    const { counts, total, by, hidden, deck } = this.bankStock(), s = this.state, d = el.dataset.k;
+    if (DEV[d]) {
+      const used = s.order.filter((c) => s.players[c].played[d]).map((c) => `<p>${this.name(c)} played ${s.players[c].played[d]}</p>`).join(""), held = s.order.filter((c) => s.players[c].dev[d]).map((c) => `<p>${this.name(c)} holds ${s.players[c].dev[d]}</p>`).join("");
+      return `<b>${DEV[d]}: ${by[d]} of ${DECK[d]} left</b><p class="dimt">${!by[d] ? "None left to buy" : hidden ? "In the deck, or face down in a hand" : `The next card bought is one ${Math.round(by[d] / deck * 100)}% of the time`}</p>${used}${held}`;
+    }
+    return `<b>The bank</b>${counts ? `<p class="row">${RES.map((r,i) => `<span>${small(r)} <b>${counts[i]}</b></span>`).join("")}</p>` : `<p>${total} resource cards</p>`}<p>${plural(deck, "development card")} left to buy</p>`;
   }
 }
 
@@ -658,8 +812,11 @@ const match = new Match();
 hint("#board .tile", (el) => match.onTile(el), 90);
 hint("#board .ship", (el) => match.onPort(el));
 hint("#board .pc", (el) => match.onPiece(el));
-hint("#bank", () => match.onBank());
-hint(".hand .rc", ({ dataset: { r } }) => (r === "back" || r === "dev" ? `<b>${r === "dev" ? "Development card" : "Face-down card"}</b><p>${match.seat ? "Can't be seen from this seat" : "Hidden while the match is live"}</p>` : `<b class="cap1">${DEV[r] || r}</b>`), 120);
+hint("#bank .rc", (el) => match.onBank(el));
+hint("#bank", (el) => match.onBank(el));
+// A face-down development card is one of those nobody has shown yet, each as likely as the next
+const guess = () => { const { by, hidden, deck } = devStock(match.state); return Object.keys(DEV).filter((d) => by[d]).map((d) => `<p>${DEV[d]} ${Math.round(by[d] / (hidden + deck) * 100)}%</p>`).join(""); };
+hint(".hand .rc", ({ dataset: { r } }) => (r === "back" || r === "dev" ? `<b>${r === "dev" ? "Development card" : "Face-down card"}</b><p>${match.seat ? "Can't be seen from this seat" : "Hidden until it is played or the match ends"}</p>${r === "dev" ? `<p>What it could be:</p>${guess()}` : ""}` : `<b class="cap1">${DEV[r] || r}</b>`), 120);
 hint(".seat", (el) => (el.getAttribute("aria-pressed") === "true" ? "Show every hand again" : "Watch from this seat"), 200);
 // Once someone takes the controls, the page stops choosing matches for them
 function hold() { chosen = match.info.id; }
@@ -670,8 +827,8 @@ async function recent(n) {
   if (!match.info) pick();
 }
 function drawLive() {
-  $("livelist").innerHTML = liveGames.filter((g) => g.id !== match.info?.id)
-    .map((g) => `<a href="${gameUrl(g.id)}" data-live="${esc(g.id)}"><i></i><span>Live now: ${g.players.map((p) => esc(p.name)).join(" v ")}</span></a>`).join("");
+  const others = liveGames.filter((g) => g.id !== match.info?.id);
+  $("livelist").innerHTML = others.length ? `<h2 class="lab">${match.info?.live ? "Also live" : "Live now"}</h2>${others.map((g) => `<a href="${gameUrl(g.id)}" data-live="${esc(g.id)}"><i></i><b>${g.players.map((p) => esc(p.name)).join(" v ")}</b><span>${esc(NAME[g.mode] || g.mode)}</span></a>`).join("")}` : "";
 }
 async function pick() {
   if (!OWN_PAGE && !chosen) {

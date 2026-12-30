@@ -7,7 +7,7 @@ const vkey = (v) => `${v.x},${v.y},${v.z}`;
 function newState(order, board) {
   const players = {};
   for (const c of order) players[c] = {
-    color: c, hand: {}, unknown: 0, dev: {}, devUnknown: 0, knights: 0, road: 0, vp: 0, hiddenVp: 0,
+    color: c, hand: {}, unknown: 0, dev: {}, devUnknown: 0, played: {}, knights: 0, road: 0, vp: 0, hiddenVp: 0,
     longestRoad: false, largestArmy: false, left: false,
   };
   // setup: the seats still to place, first to last and back again
@@ -25,7 +25,9 @@ function take(p, res) {
 const known = (p) => RES.reduce((s, r) => s + (p.hand[r] || 0), 0);
 const handSize = (p) => known(p) + p.unknown;
 const devSize = (p) => Object.values(p.dev).reduce((s, n) => s + n, 0) + p.devUnknown;
+const DECK = { knight: 14, victoryPoint: 5, roadBuilding: 2, yearOfPlenty: 2, monopoly: 2 };
 function spendDev(p, card) {
+  p.played[card] = (p.played[card] || 0) + 1;
   if (p.dev[card] > 0) p.dev[card]--;
   else p.devUnknown = Math.max(0, p.devUnknown - 1);
 }
@@ -129,7 +131,12 @@ function applyEvent(s, ev) {
       const kinds = RES.filter((r) => t.hand[r] > 0);
       const card = ev.resource || (kinds.length === 1 && !t.unknown ? kinds[0] : null);
       if (card) { take(t, { [card]: 1 }); give(p, { [card]: 1 }); }
-      else { t.unknown = Math.max(0, handSize(t) - 1); t.hand = {}; p.unknown++; } // any of the target's cards may be the one gone
+      else { // any one of the target's cards is gone: of each kind it surely still holds all but one
+        const left = Math.max(0, handSize(t) - 1);
+        for (const r of kinds) t.hand[r]--;
+        t.unknown = left - known(t);
+        p.unknown++;
+      }
       break;
     }
     case "resourcesDiscarded": take(p, ev.resources); break;
@@ -145,6 +152,48 @@ function applyEvent(s, ev) {
   }
 }
 
+/* What is left of the development cards. deck: still to be bought. hidden: bought and face down.
+   by: of each kind, how many nobody has shown yet, in the deck or face down */
+function devStock(s) {
+  const all = Object.values(s.players), hidden = all.reduce((n, p) => n + p.devUnknown, 0), by = {};
+  for (const [d, n] of Object.entries(DECK)) by[d] = Math.max(0, all.reduce((k, p) => k - (p.dev[d] || 0) - (p.played[d] || 0), n));
+  return { by, hidden, deck: Math.max(0, Object.values(by).reduce((a, b) => a + b, 0) - hidden) };
+}
+
+/* What one bot could know: its own cards, and of the others only what was played in the open */
+function asSeen(e, c) {
+  if (e.type === "devCardBought" && e.player !== c && e.card) { const { card, ...rest } = e; return rest; }
+  if (e.type === "resourceStolen" && e.player !== c && e.target !== c && e.resource) { const { resource, ...rest } = e; return rest; }
+  return e;
+}
+
+/* Every offer made in a stretch of moves, with the answers it got. last: the move that last changed it. shut: it no longer stands */
+function offersOf(events, from, to) {
+  const out = [], by = new Map();
+  for (let i = from; i <= to; i++) {
+    const e = events[i], o = by.get(e.tradeId);
+    if (e.type === "tradeProposed") { const x = { i, last: i, id: e.tradeId, by: e.player, give: e.offering, want: e.requesting, counter: e.counterTo ?? null, said: {}, deal: null, shut: false }; by.set(e.tradeId, x); out.push(x); }
+    else if (o && (e.type === "tradeAccepted" || e.type === "tradeRejected")) { o.said[e.player] = e.type === "tradeAccepted"; o.last = i; }
+    else if (o && e.type === "tradeAnswerWithdrawn") { delete o.said[e.player]; o.last = i; }
+    else if (o && e.type === "tradeExecuted") { o.deal = e.partner; o.shut = true; }
+    else if (o && e.type === "tradeCancelled") o.shut = true;
+  }
+  return out;
+}
+// Asking and answering, which moves no cards. Offers follow each other without a break until something else happens
+const TALK = /^trade(Proposed|Accepted|Rejected|AnswerWithdrawn|Cancelled)$/;
+function talkFrom(events, i) { while (i > 0 && TALK.test(events[i - 1].type)) i--; return i; }
+// The same offer made again and again is one offer, with its latest answers
+function folded(offers) {
+  const by = new Map();
+  for (const o of offers) {
+    const k = JSON.stringify([o.by, o.counter != null, RES.map((r) => [o.give[r] || 0, o.want[r] || 0])]), was = by.get(k);
+    by.delete(k); // the latest offer comes last
+    by.set(k, { ...o, n: (was?.n || 0) + 1 });
+  }
+  return [...by.values()];
+}
+
 // How long an event takes on screen at normal speed (ms); 0 is passed over silently
 const PACE = {
   setupSettlementPlaced: 1000, setupRoadPlaced: 800, setupResourcesGranted: 1000, diceRolled: 1450, resourcesProduced: 1300,
@@ -157,4 +206,4 @@ const COST = {
   roadBuilt: { wood: 1, brick: 1 }, settlementBuilt: { wood: 1, brick: 1, sheep: 1, wheat: 1 }, cityBuilt: { wheat: 2, ore: 3 },
   devCardBought: { sheep: 1, wheat: 1, ore: 1 },
 };
-if (typeof module !== "undefined") module.exports = { newState, applyEvent, handSize, devSize, roadLength };
+if (typeof module !== "undefined") module.exports = { newState, applyEvent, handSize, devSize, roadLength, devStock, asSeen, offersOf, folded, talkFrom, TALK };

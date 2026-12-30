@@ -43,6 +43,7 @@ const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden=
 <symbol id="i-desert" viewBox="-20 -20 40 40"><path d="M-3.500 17v-9H-9l-4-4v-9h5v7h4.500v-14l3.500-3 3.500 3v10H8v-8h5v9l-4 4H3.500v13z" fill="var(--k)"/><path d="M-18 17h36v2.500h-36z" fill="var(--k)" opacity=".5"/></symbol>
 <symbol id="i-back" viewBox="-20 -20 40 40"><path d="M0-13l11.300 6.500v13L0 13l-11.300-6.500v-13z" fill="none" stroke="var(--l)" stroke-width="3.500" stroke-linejoin="round"/></symbol>
 <symbol id="i-knight" viewBox="-20 -20 40 40"><g fill="#c4c7cb" stroke="#393645" stroke-width="1.8"><ellipse cy="12" rx="12" ry="5" fill="#96969f"/><rect x="-10" y="-5" width="20" height="18" rx="8"/><circle cy="-8" r="9"/></g></symbol>
+<symbol id="i-roads" viewBox="-20 -20 40 40"><g fill="#c4c7cb" stroke="#393645" stroke-width="1.6"><rect x="-7" y="-3.500" width="14" height="7" rx="1.500" transform="translate(-11 3) rotate(-52)"/><rect x="-7" y="-3.500" width="14" height="7" rx="1.500" transform="translate(11 3) rotate(52)"/><rect x="-8" y="-3.500" width="16" height="7" rx="1.500" transform="translate(0 -6)"/></g></symbol>
 <symbol id="i-army" viewBox="-20 -20 40 40"><g transform="translate(-12 -4) scale(.61)"><g fill="#c4c7cb" stroke="#393645" stroke-width="1.8"><ellipse cy="12" rx="12" ry="5" fill="#96969f"/><rect x="-10" y="-5" width="20" height="18" rx="8"/><circle cy="-8" r="9"/></g></g><g transform="translate(12 -4) scale(.61)"><g fill="#c4c7cb" stroke="#393645" stroke-width="1.8"><ellipse cy="12" rx="12" ry="5" fill="#96969f"/><rect x="-10" y="-5" width="20" height="18" rx="8"/><circle cy="-8" r="9"/></g></g><g transform="translate(0 6) scale(.61)"><g fill="#c4c7cb" stroke="#393645" stroke-width="1.8"><ellipse cy="12" rx="12" ry="5" fill="#96969f"/><rect x="-10" y="-5" width="20" height="18" rx="8"/><circle cy="-8" r="9"/></g></g></symbol>
 <symbol id="i-dev" viewBox="-20 -20 40 40"><circle r="18" fill="#54bade" stroke="#fff" stroke-width="2"/><path d="M-16 6Q0-4 16 5A17 17 0 0 1-16 6" fill="#a6d43e"/><g transform="rotate(42)" stroke="#37263a" stroke-width="1.6"><rect x="-3" y="-9" width="6" height="25" rx="2" fill="#bc5426"/><path d="M-12-13H7l6 7-8-2v3h-17z" fill="#e2e6ec"/></g></symbol>
 <symbol id="i-victoryPoint" viewBox="-20 -20 40 40"><text x="0" y="-6" text-anchor="middle" font-family="system-ui" font-size="15" font-weight="900" fill="#fff">+1</text><path fill="#c8edff" d="M-10-3H10Q10 8 2 10V14H9V18H-9V14H-2V10Q-10 8-10-3"/><path fill="none" stroke="#c8edff" stroke-width="3" d="M-9-1H-16Q-16 7-6 7M9-1H16Q16 7 6 7"/></symbol>
@@ -50,6 +51,7 @@ const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden=
 <symbol id="i-yearOfPlenty" viewBox="-20 -20 40 40"><text x="0" y="-6" text-anchor="middle" font-family="system-ui" font-size="15" font-weight="900" fill="#fff">+2</text><g fill="#1477b1" stroke="#b3efff" stroke-width="1.5"><rect x="-15" y="-3" width="18" height="21" rx="2" transform="rotate(-12)"/><rect x="-2" y="-4" width="18" height="22" rx="2"/></g><text x="3" y="13" font-size="17" font-weight="bold" fill="white">?</text></symbol>
 <symbol id="i-monopoly" viewBox="-20 -20 40 40"><g transform="translate(0 -15) scale(.8)"><g fill="#1477b1" stroke="#b3efff" stroke-width="1.5"><rect x="-15" y="-3" width="18" height="21" rx="2" transform="rotate(-12)"/><rect x="-2" y="-4" width="18" height="22" rx="2"/></g></g><path fill="#b5ed78" d="M-5 6L0 0 5 6H2V10H-2V6Z"/><g fill="white"><circle cx="-11" cy="12" r="5"/><circle cx="11" cy="12" r="5"/><circle cy="15" r="5"/></g></symbol>
 <symbol id="i-road" viewBox="-20 -20 40 40"><path d="M-15 9L-3-5 5 3 15-9" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+<symbol id="i-shut" viewBox="-20 -20 40 40"><path d="M-17 0C-10-13 10-13 17 0 10 13-10 13-17 0zM-13 14L13-14" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linejoin="round" stroke-linecap="round"/></symbol>
 <symbol id="i-eye" viewBox="-20 -20 40 40"><path d="M-17 0C-10-13 10-13 17 0 10 13-10 13-17 0z" fill="none" stroke="currentColor" stroke-width="3.200" stroke-linejoin="round"/><circle r="5" fill="currentColor"/></symbol>
 <symbol id="logo" viewBox="0 0 40 40"><path d="M27 7.900L20 3.800 6 11.900v16.200l14 8.100 14-8.100V18" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="32.500" cy="9.500" r="4" fill="var(--pip,currentColor)"/></symbol>
 </defs></svg>`;
@@ -165,12 +167,12 @@ class Board {
     this.svg.querySelector(".spot").innerHTML = `<circle cx="${x}" cy="${y}" r="26"/>`;
   }
 
-  // Lift the tiles a roll pays out on
+  // Lift the tiles a roll pays out on. Returns where they are, across the page
   roll(total) {
     for (const t of this.land.querySelectorAll(".tile.hit")) t.classList.remove("hit");
-    if (!total) return;
+    if (!total) return [];
     void this.land.getBoundingClientRect();
-    for (const t of this.land.querySelectorAll(`.tile[data-n="${Number(total)}"]:not(.blocked)`)) t.classList.add("hit");
+    return [...this.land.querySelectorAll(`.tile[data-n="${Number(total)}"]:not(.blocked)`)].map((t) => { t.classList.add("hit"); const r = t.getBoundingClientRect(); return r.left + r.width / 2 + scrollX; });
   }
 
   // Which tiles a building touches

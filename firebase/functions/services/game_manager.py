@@ -44,6 +44,11 @@ def _get_db():
 # (no `privateEvents` flag) keeps its full events in `events`; its state and
 # seed move to the private document on its next action.
 #
+# A game with the `savedOnce` flag saves nothing twice. `privateEvents` has only
+# the events that hide something, whose public copies say `hidden`, and
+# `actionLog` only the refused moves: an accepted one is in `actionJson` of its
+# first event. Games without the flag have every event and move in both.
+#
 # The board seed (`seed`) can be found again by trying seeds until one makes
 # the public board, so it only lays out the board and the seat order. Dice,
 # dev card draws and steals come from `engineSeed`, 128 random bits that never
@@ -81,13 +86,40 @@ def load_state_json(game_id: str, game: dict, db=None) -> str:
 def event_docs(game_id: str, game: dict, after: int = -1, db=None) -> list[dict]:
     """Event documents carrying the full event JSON, in sequence order."""
     db = db or _get_db()
-    name = "privateEvents" if game.get("privateEvents") else "events"
+    game_ref = db.collection("games").document(game_id)
+    once = game.get("savedOnce")
     query = (
-        db.collection("games").document(game_id).collection(name)
+        game_ref.collection("privateEvents" if game.get("privateEvents") and not once else "events")
         .where(filter=FieldFilter("seq", ">", after))
         .order_by("seq")
     )
-    return [doc.to_dict() for doc in query.stream()]
+    docs = [doc.to_dict() for doc in query.stream()]
+    hidden = [d["seq"] for d in docs if d.get("hidden")] if once else []
+    if hidden:
+        private = game_ref.collection("privateEvents")
+        full = {d["seq"]: d for d in (snap.to_dict() for snap in db.get_all(
+            [private.document(f"{seq:08d}") for seq in hidden]))}
+        docs = [full[d["seq"]] if d.get("hidden") else d for d in docs]
+    return docs
+
+
+def action_log(game_id: str, game: dict, db=None) -> list[dict]:
+    """Every move sent in a game, accepted or refused, in order."""
+    db = db or _get_db()
+    game_ref = db.collection("games").document(game_id)
+    entries = [{"id": doc.id, **doc.to_dict()}
+               for doc in game_ref.collection("actionLog").order_by("createdAt").stream()]
+    if game.get("savedOnce"):
+        seats = {p["color"]: p for p in game["players"]}
+        for doc in game_ref.collection("events").order_by("seq").stream():
+            d = doc.to_dict()
+            if d.get("actionJson"):
+                seat = seats[json.loads(d["actionJson"])["player"]]
+                entries.append({"id": doc.id, "botId": seat["botId"], "botName": seat.get("name", "?"),
+                                "actionJson": d["actionJson"], "success": True, "error": None,
+                                "createdAt": d["createdAt"]})
+        entries.sort(key=lambda e: e["createdAt"])
+    return entries
 
 
 def _now_iso() -> str:
@@ -178,6 +210,7 @@ def create_game(mode: str, bot_ids: list[str], seed: int | None = None) -> str:
         "currentPlayerColor": state.current_player.value if state.current_player else None,
         "turnNumber": state.turn_number,
         "privateEvents": True,
+        "savedOnce": True,
     }
 
     game_ref = db.collection("games").document(game_id)
@@ -330,6 +363,7 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
         next_seq = game.get("nextEventSeq", 0)
 
         # Build event entries
+        once = game.get("savedOnce")
         event_data_list = []
         event_entries = []
         for i, event in enumerate(result.events):
@@ -340,6 +374,9 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
                 "eventJson": json.dumps(event_json),
                 "actionJson": json.dumps(action_dict_copy) if i == 0 else None,
                 "createdAt": _now_iso(),
+                # In other games the action log has these
+                **({"durationMs": duration_ms} if once and i == 0 and duration_ms is not None else {}),
+                **({"auto": True} if once and i == 0 and auto else {}),
             })
             filtered = filter_event_for_player(event_json, bot_color)
             event_entries.append({"seq": seq, "event": filtered})
@@ -417,15 +454,19 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
         for ed in event_data_list:
             seq_str = f"{ed['seq']:08d}"
             if game.get("privateEvents"):
-                transaction.set(game_ref.collection("privateEvents").document(seq_str), ed)
-                ed = dict(ed, eventJson=json.dumps(public_event(json.loads(ed["eventJson"]), len(game["players"]))))
+                full = json.loads(ed["eventJson"])
+                shown = public_event(full, len(game["players"]))
+                if shown != full or not once:
+                    transaction.set(game_ref.collection("privateEvents").document(seq_str), ed)
+                if shown != full:
+                    ed = dict(ed, eventJson=json.dumps(shown), **({"hidden": True} if once else {}))
             transaction.set(game_ref.collection("events").document(seq_str), ed)
 
         return {
             "success": True,
             "events": event_entries,
             "error": None,
-            "_log": ("ok", action_dict_copy, seat_name),
+            "_log": None if once and event_data_list else ("ok", action_dict_copy, seat_name),
             "_send": {"game": {**game, **update}, "formats": formats, "events": event_data_list,
                       "to_act": _to_act(new_state),
                       "just_left": bot_id if action.type == "leaveGame" else None},

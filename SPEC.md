@@ -604,7 +604,7 @@ Every close other than execution produces a `tradeCancelled` event with a `reaso
 - the creator holds `offering`;
 - the creator has no identical offer standing (same `offering`, `requesting` and any card). A duplicate is refused with an error that names the standing `tradeId`.
 
-**Any card.** One side of an offer, not both, may have a card of any kind, alone or beside others: `requestingAny: true` or `offeringAny: true`, exactly one card. For `offeringAny` the creator MUST hold, besides `offering`, another card of a kind it doesn't request. The offer doesn't say which card, so it can be neither accepted nor executed: the other seats reject it or counter it, and the current player answers a counter-offer that has one with a new offer. In every other way it is an offer like any other. This follows colonist.io. The ladder takes them from January 1, 2027, 20:00 UTC.
+**Any card (wildcard offers).** One side of an offer, not both, may have a card of any kind, alone or beside others: `requestingAny: true` or `offeringAny: true`, exactly one card. For `offeringAny` the creator MUST hold, besides `offering`, another card of a kind it doesn't request. The offer doesn't say which card, so it can be neither accepted nor executed: the other seats reject it or counter it, and the current player answers a counter-offer that has one with a new offer. In every other way it is an offer like any other. This follows colonist.io. The ladder takes them from January 1, 2027, 20:00 UTC.
 
 **How many offers.** With `offerBank` in the config, a player may make that many offers in the game, and gets `offerIncrement` more at the start of each of its turns, before the roll and from its first turn on. Unused offers are kept, without a ceiling, as time is on a chess clock. Every accepted `proposeTrade` uses one, counter-offers included; refused ones, answers, `confirmTrade`, `cancelTrade` and bank trades use none. What is left is public (`offersLeft` of each player). With none left, `proposeTrade` fails and everything else goes on as before. Without `offerBank` there is no limit. On the ladder, games that begin from January 1, 2027, 20:00 UTC have a bank of 30 and an increment of 1, in every mode.
 
@@ -620,7 +620,7 @@ Make an offer to every other seat. Only the current player makes offers.
 
 The engine assigns the offer's `tradeId` (unique within the game, sequential from 1) and reports it in the `tradeProposed` event and in `trades`.
 
-An offer of one wood for any card:
+A wildcard offer, one wood for any card:
 
 ```json
 {"type": "proposeTrade", "player": "red", "offering": {"wood": 1}, "requestingAny": true}

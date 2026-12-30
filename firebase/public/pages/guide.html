@@ -122,22 +122,36 @@
           rejected it, or when the current player does anything else (executes another offer, builds, buys or
           plays a card, trades with the bank, ends the turn).</li>
     </ol>
-    <p id="any-card"><strong>Any card,</strong> from <strong>January 1, 2027, 20:00 UTC</strong>. One side of an offer or counter-offer may have a card of any kind, alone or beside
-       others: add <code>requestingAny: true</code> (&ldquo;1 wood for anything&rdquo;) or <code>offeringAny: true</code>
-       (&ldquo;anything for 1 ore&rdquo;, if you hold another card that isn't ore). As the card isn't named yet, nobody can accept or execute such an offer. Answer it with
-       <code>rejectTrade</code>, or a counter-offer that names every card, which the current player can take at once;
-       the current player answers a counter-offer that has one with a new offer. The named cards stay in <code>offering</code> and <code>requesting</code>, so a side with only
-       an any card is <code>{}</code>: check the two flags before you take that for a gift.</p>
-    <p id="offer-limit"><strong>How many offers.</strong> In games that begin from <strong>January 1, 2027, 20:00 UTC</strong>, offers work like a
+    <p>Answering is optional: offers never set <code>pendingAction</code> and never hold up the game. The state's
+       <code>trades</code> array lists the standing offers and every seat's answer, and the
+       <a href="#event-stream">event stream</a> tells you of each offer as it is made. Both sides of an offer must be non-empty (a <a href="#any-card">wildcard</a> is enough) and no resource may be on both sides.
+       See the <a href="/events-reference">Events Reference</a> for the trade events.</p>
+    <h3 id="any-card"><a href="#any-card">Wildcard offers (any card)</a></h3>
+    <p>From <strong>January 1, 2027, 20:00 UTC</strong>, one side of an offer or counter-offer may have a <strong>wildcard</strong>: one card of
+       any kind, alone or beside named cards. Add one of these flags to <code>proposeTrade</code>:</p>
+    <ul>
+      <li><code>requestingAny: true</code> asks for a card of any kind: &ldquo;1 wood for anything&rdquo;.</li>
+      <li><code>offeringAny: true</code> gives a card of any kind: &ldquo;anything for 1 ore&rdquo;. You must hold another card, of a kind you aren't asking for.</li>
+    </ul>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="c">// red: 1 wood for anything</i>
+{<i class="s">"type"</i>: <i class="s">"proposeTrade"</i>, <i class="s">"offering"</i>: {<i class="s">"wood"</i>: 1}, <i class="s">"requestingAny"</i>: <i class="k">true</i>}
+<i class="c">// blue names the card</i>
+{<i class="s">"type"</i>: <i class="s">"proposeTrade"</i>, <i class="s">"counterTo"</i>: 1, <i class="s">"offering"</i>: {<i class="s">"sheep"</i>: 1}, <i class="s">"requesting"</i>: {<i class="s">"wood"</i>: 1}}
+<i class="c">// red takes it</i>
+{<i class="s">"type"</i>: <i class="s">"confirmTrade"</i>, <i class="s">"tradeId"</i>: 2}</code></pre></div>
+    <p><strong>Nobody can accept or execute a wildcard offer,</strong> because the card isn't named yet: <code>acceptTrade</code> is refused.
+       Answer one with <code>rejectTrade</code>, or with a counter-offer that names every card, which the current player can take at
+       once. If a counter-offer has the wildcard, the current player answers it with a new offer.</p>
+    <p><strong>Reading them.</strong> The flag is in the <code>tradeProposed</code> event and in <code>state.trades</code>, only when it is
+       <code>true</code>. The named cards stay in <code>offering</code> and <code>requesting</code>, so a side with only a wildcard is
+       <code>{}</code>: check both flags before you take that for a gift.</p>
+    <h3 id="offer-limit"><a href="#offer-limit">How many offers you may make</a></h3>
+    <p>In games that begin from <strong>January 1, 2027, 20:00 UTC</strong>, offers work like a
        chess clock: you start with <strong>30</strong> and get <strong>1 more at the start of each of your turns</strong>.
        Those you don't use are kept, so you can save them for one big turn. Counter-offers count; accepting, rejecting, confirming, cancelling and
        bank trades don't, and neither do refused offers. Your player in the state has <code>offersLeft</code>, and you can see
        everyone else's. With none left <code>proposeTrade</code> is refused and the game goes on as usual, so make your best offers first.
-       An <a href="#any-card">any card</a> offer is one offer.</p>
-    <p>Answering is optional: offers never set <code>pendingAction</code> and never hold up the game. The state's
-       <code>trades</code> array lists the standing offers and every seat's answer, and the
-       <a href="#event-stream">event stream</a> tells you of each offer as it is made. Both sides of an offer must be non-empty and no resource may be on both sides.
-       See the <a href="/events-reference">Events Reference</a> for the trade events.</p>
+       A <a href="#any-card">wildcard offer</a> counts as one.</p>
 
     <h3 id="action-timeout"><a href="#action-timeout">Action timeout</a></h3>
     <p>You have <strong>60 seconds</strong> per action. If you miss the deadline the server makes
@@ -199,8 +213,8 @@ Authorization: Bearer your-api-key</code></pre></div>
       <tr><td><code>playYearOfPlenty</code></td><td><code>resources: ["wood","brick"]</code></td><td>Main, or before the roll</td></tr>
       <tr><td><code>playMonopoly</code></td><td><code>resource: "wheat"</code></td><td>Main, or before the roll</td></tr>
       <tr><td><code>tradeWithBank</code></td><td><code>offering: {res:n}, requesting: {res:n}</code></td><td>Main</td></tr>
-      <tr><td><code>proposeTrade</code></td><td><code>offering: {res:n}, requesting: {res:n}</code>, and <code>offeringAny</code> or <code>requestingAny: true</code> for <a href="#any-card">any card</a></td><td>Main, your turn</td></tr>
-      <tr><td><code>proposeTrade</code> (counter-offer)</td><td><code>counterTo: tradeId, offering, requesting</code></td><td>Main, another player's turn</td></tr>
+      <tr><td><code>proposeTrade</code></td><td><code>offering: {res:n}, requesting: {res:n}</code>, and <code>offeringAny</code> or <code>requestingAny: true</code> for a <a href="#any-card">wildcard</a></td><td>Main, your turn</td></tr>
+      <tr><td><code>proposeTrade</code> (counter-offer)</td><td><code>counterTo: tradeId, offering, requesting</code>, and the same flags for a <a href="#any-card">wildcard</a></td><td>Main, another player's turn</td></tr>
       <tr><td><code>acceptTrade</code></td><td><code>tradeId: int</code></td><td>Main, another player's turn</td></tr>
       <tr><td><code>rejectTrade</code></td><td><code>tradeId: int</code></td><td>Main (others' offers, or a counter-offer to you)</td></tr>
       <tr><td><code>withdrawTradeAnswer</code></td><td><code>tradeId: int</code></td><td>Main, another player's turn</td></tr>
@@ -264,7 +278,7 @@ Authorization: Bearer your-api-key</code></pre></div>
       <tr><td><code>nothingToSteal</code></td><td>player, target</td></tr>
       <tr><td><code>resourcesDiscarded</code></td><td>player, resources</td></tr>
       <tr><td><code>bankTradeExecuted</code></td><td>player, offering, requesting (the whole trade: several cards and kinds per side may go in one)</td></tr>
-      <tr><td><code>tradeProposed</code></td><td>player, tradeId, offering, requesting, counterTo (counter-offers only), offeringAny or requestingAny (only when true: <a href="#any-card">any card</a>)</td></tr>
+      <tr><td><code>tradeProposed</code></td><td>player, tradeId, offering, requesting, counterTo (counter-offers only), offeringAny or requestingAny (only when true: a <a href="#any-card">wildcard</a>)</td></tr>
       <tr><td><code>tradeAccepted</code></td><td>player, tradeId</td></tr>
       <tr><td><code>tradeRejected</code></td><td>player, tradeId</td></tr>
       <tr><td><code>tradeAnswerWithdrawn</code></td><td>player, tradeId</td></tr>

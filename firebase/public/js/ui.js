@@ -97,6 +97,9 @@ const Bots = {
     return { mode, quiet: !ranked.length, bots: (ranked.length ? ranked : bots.sort((a, b) => b.rating - a.rating)).slice(0, n) };
   },
 };
+// How long a bot takes over one of its own turns, in seconds: shown beside its rating. The quickest comes first
+const turnTime = (b) => (b.time == null ? "–" : `${b.time < 10 ? b.time.toFixed(1) : num(Math.round(b.time))} s`);
+const sorted = (x, y, by) => (by === "time" ? (x.time ?? Infinity) - (y.time ?? Infinity) || 0 : y[by] - x[by]);
 /* A finished game's replay. Rejects with .missing when there is no such game, .live when it is still being played */
 const RECORD = ["players", "status", "winnerBotId", "completedAt", "durationStats"];
 async function loadReplay(id, signal) {

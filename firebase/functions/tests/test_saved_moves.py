@@ -16,6 +16,7 @@ from unittest import mock
 
 from openhex import GameConfig, GameState, PlayerColor, generate_standard_board, to_json
 
+from openhex.state import DiceResult
 from tests.test_bots_api import _import_main, flask
 from tests.test_trading import main_phase
 
@@ -173,12 +174,13 @@ class SavedMovesTest(unittest.TestCase):
                 wrote[ref.path] = data
         db = _Db({"games/g": {
             "mode": "1v1", "winnerBotId": "a", "players": [{"botId": "a"}, {"botId": "b"}],
-            "durationStats": {"a": {"totalMs": 5, "count": 1, "maxMs": 5, "serverMs": 900, "serverCount": 3, "serverMaxMs": 400, "turnMs": 800, "turns": 2},
+            "durationStats": {"a": {"totalMs": 5, "count": 1, "maxMs": 5, "serverMs": 900, "serverCount": 3, "serverMaxMs": 400, "turnMs": 800, "turns": 2, "turnMinMs": 300, "turnMaxMs": 500},
                               "b": {"totalMs": 5, "count": 1, "maxMs": 5}}}})   # nothing the server measured
         with mock.patch.object(_Ref, "update", Row.update, create=True), mock.patch.object(_Ref, "set", Row.set, create=True), \
-                mock.patch.dict(self.gm, _get_db=lambda: db, firestore=mock.Mock(Increment=lambda n: ("+", n))):
+                mock.patch.dict(self.gm, _get_db=lambda: db, firestore=mock.Mock(Increment=lambda n: ("+", n), Minimum=lambda n: ("min", n), Maximum=lambda n: ("max", n))):
             self.gm["_update_records"]("g")
-        self.assertEqual((wrote["bots/a"]["turnMs1v1"], wrote["bots/a"]["turns1v1"]), (("+", 800), ("+", 2)))
+        self.assertEqual([wrote["bots/a"][k + "1v1"] for k in ("turnMs", "turns", "turnMinMs", "turnMaxMs")],
+                         [("+", 800), ("+", 2), ("min", 300), ("max", 500)])
         self.assertNotIn("turnMs1v1", wrote["bots/b"])
 
     def test_the_servers_time_is_saved_with_the_move(self):
@@ -205,6 +207,28 @@ class SavedMovesTest(unittest.TestCase):
         self.assertTrue(r["success"], r["error"])
         stats = db.wrote["games/g"]["durationStats"]["a"]
         self.assertEqual((stats["turnMs"], stats["turns"]), (250, 1))
+
+    def test_the_fastest_and_slowest_turns_are_whole_ones(self):
+        """Red's turn as the server sees it: `own` is its time so far, unknown where the server made a move of it."""
+        def end_turn(stats, auto=False, **own):
+            state = GameState.new_game(GameConfig(num_players=2), generate_standard_board(1), [PlayerColor.RED, PlayerColor.BLUE])
+            state.is_setup_phase, state.turn_number, state.pending_action, state.dice = False, 1, None, DiceResult(1, 2)
+            clock = {"last": 1000, "turn": 1000, "moves": {"red": 900}, "trades": {}, **own}
+            db = _Db({"games/g": {"status": "active", "actionCount": 0, "nextEventSeq": 7, "durationStats": {"a": dict(stats)} if stats else {},
+                                  "players": [{"botId": "a", "name": "A", "color": "red"}, {"botId": "b", "name": "B", "color": "blue"}]},
+                      "games/g/private/state": {"seed": 1, "engineSeed": "s", "stateJson": json.dumps(to_json(state)), "clock": clock}})
+            with mock.patch.dict(self.gm, _get_db=lambda: db, _now_ms=mock.Mock(side_effect=[1250, 1300])):
+                r = self.gm["process_action"]("g", "a", {"type": "endTurn"}, auto=auto)
+            self.assertTrue(r["success"], r["error"])
+            self.assertEqual(db.wrote["games/g/private/state"]["clock"]["own"], 0)   # the next turn begins
+            got = db.wrote["games/g"]["durationStats"].get("a", {})
+            return got.get("turnMinMs"), got.get("turnMaxMs")
+        before = {"totalMs": 0, "count": 0, "maxMs": 0, "turnMinMs": 500, "turnMaxMs": 900}
+        self.assertEqual(end_turn(None, own=100), (350, 350))
+        self.assertEqual(end_turn(before, own=100), (350, 900))
+        self.assertEqual(end_turn(before, own=1000), (500, 1250))
+        self.assertEqual(end_turn(before), (500, 900))                     # a part of it is unknown
+        self.assertEqual(end_turn(before, auto=True, own=100), (500, 900))   # the server ended it
 
     def test_an_offer_past_the_last_one_is_not_logged_on_the_bots_own_turn(self):
         r, db = self.offer()

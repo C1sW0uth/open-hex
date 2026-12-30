@@ -24,3 +24,12 @@
  .pills a {padding-inline:12px}
  .bar-l #find {width:100%;margin:0}
 }
+/* A turn time that opens to its fastest and slowest */
+.range {margin:0}
+.range summary {padding-block:0;font:inherit;color:inherit;white-space:nowrap}
+.range summary::marker {color:var(--dim);font-size:.8em}
+.range dl {display:grid;gap:2px;margin:6px 0 0;font-size:var(--detail);white-space:nowrap}
+.range[open] {padding-block:8px}
+.range dl div {display:flex;gap:10px}
+.range dt {color:var(--dim);width:2.2em}
+.range dd {margin:0}

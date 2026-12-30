@@ -126,6 +126,10 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _now_ms() -> int:
+    return time.time_ns() // 1_000_000
+
+
 def _deadline_iso(seconds: int = cfg.ACTION_TIMEOUT_SECONDS) -> str:
     return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
 
@@ -222,6 +226,8 @@ def create_game(mode: str, bot_ids: list[str], seed: int | None = None) -> str:
         "stateJson": json.dumps(to_json(state)),
         "seq": -1,
         "coordinateFormats": formats,
+        # When things last happened, in ms (_server_time)
+        "clock": {"last": _now_ms(), "turn": _now_ms(), "moves": {}, "trades": {}},
     })
     batch.commit()
     bot_stream.send(game_id, game_doc, formats, [], _to_act(state))
@@ -274,6 +280,24 @@ def _retry_aborted(transact):
             time.sleep(random.uniform(0.25, 1) * 0.1 * 2 ** attempt)
 
 
+def _server_time(clock: dict, action, color: str, current: bool, arrived: int) -> int | None:
+    """How long a bot took over a move, in ms, as the server sees it: from when
+    it could make the move until the move arrived. The current player could
+    since the last thing that happened; an answer, since its offer was made; a
+    discard, since the roll; the last two not before the bot's own last move,
+    as it does one thing at a time. A bot's first move has no time: it may only
+    just have found the game."""
+    own = clock["moves"].get(color)
+    if own is None:
+        return None
+    if current:
+        since = clock["last"]
+    else:
+        answered = action.trade_id if action.trade_id is not None else action.counter_to
+        since = max(own, clock["trades"].get(str(answered), 0) if answered is not None else clock["turn"])
+    return max(0, arrived - since)
+
+
 def process_action(game_id: str, bot_id: str, action_dict: dict,
                     *, duration_ms: int | None = None, auto: bool = False) -> dict:
     """Process a submitted action using a Firestore transaction for concurrency.
@@ -295,6 +319,7 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
         except (TypeError, ValueError, OverflowError):
             duration_ms = None
 
+    arrived = _now_ms()
     db = _get_db()
     game_ref = db.collection("games").document(game_id)
 
@@ -414,6 +439,18 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
             if duration_ms > bot_stats["maxMs"]:
                 bot_stats["maxMs"] = duration_ms
             dur_stats[bot_id] = bot_stats
+        clock = private.get("clock")
+        if clock is not None:   # games from before it was kept have none
+            current = state.current_player == action.player
+            took = None if auto else _server_time(clock, action, bot_color, current, arrived)
+            if took is not None:
+                bot_stats = dur_stats.setdefault(bot_id, {"totalMs": 0, "count": 0, "maxMs": 0})
+                bot_stats["serverMs"] = bot_stats.get("serverMs", 0) + took
+                bot_stats["serverCount"] = bot_stats.get("serverCount", 0) + 1
+                bot_stats["serverMaxMs"] = max(bot_stats.get("serverMaxMs", 0), took)
+            now = _now_ms()
+            clock = {"last": now, "turn": now if current else clock["turn"], "moves": {**clock["moves"], bot_color: now},
+                     "trades": {str(t.trade_id): clock["trades"].get(str(t.trade_id), now) for t in new_state.trades}}
 
         # Update game document; the state and seed go to the private document
         update = {
@@ -448,6 +485,7 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
             "stateJson": json.dumps(to_json(new_state)),
             "seq": update["nextEventSeq"] - 1,
             **({"coordinateFormats": formats} if formats else {}),
+            **({"clock": clock} if clock is not None else {}),
         })
         # The events commit with the state they lead to: whoever sees a game
         # finished can read every one of its events.
@@ -533,6 +571,11 @@ def _update_records(game_id: str) -> None:
             wins_key: firestore.Increment(1 if p["botId"] == winner_bot_id else 0),
             "lastGameAt": last_game_at,
         }
+        # The rankings show the server's time only: what a bot reports is its own word
+        stats = (game.get("durationStats") or {}).get(p["botId"]) or {}
+        if stats.get("serverCount"):
+            fields[f"serverMs{mode}"] = firestore.Increment(stats["serverMs"])
+            fields[f"serverGames{mode}"] = firestore.Increment(1)
         if len(players) == 2:
             fields["lastOpponentId"] = next(q["botId"] for q in players if q is not p)
         db.collection("bots").document(p["botId"]).update(fields)

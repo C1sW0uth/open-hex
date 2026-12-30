@@ -4,14 +4,16 @@ const RES = ["wood", "brick", "sheep", "wheat", "ore"];
 const TERRAIN = { forest: "wood", hills: "brick", pasture: "sheep", fields: "wheat", mountains: "ore" };
 const vkey = (v) => `${v.x},${v.y},${v.z}`;
 
-function newState(order, board) {
+// offers: {bank, more}, in a game with a limit on offers
+const offerRule = (config) => (config?.offerBank == null ? null : { bank: config.offerBank, more: config.offerIncrement ?? 1 });
+function newState(order, board, offers = null) {
   const players = {};
   for (const c of order) players[c] = {
     color: c, hand: {}, unknown: 0, dev: {}, devUnknown: 0, played: {}, knights: 0, road: 0, vp: 0, hiddenVp: 0,
-    longestRoad: false, largestArmy: false, left: false,
+    longestRoad: false, largestArmy: false, left: false, offers: offers ? offers.bank : null,
   };
   // setup: the seats still to place, first to last and back again
-  return { players, order, setup: [...order, ...[...order].reverse()], roads: [], buildings: [], robber: board.robber || null, turn: 0, dice: null, current: order[0], winner: null };
+  return { players, order, more: offers?.more || 0, setup: [...order, ...[...order].reverse()], roads: [], buildings: [], robber: board.robber || null, turn: 0, dice: null, current: order[0], winner: null };
 }
 
 const give = (p, res) => { for (const [r, n] of Object.entries(res || {})) p.hand[r] = (p.hand[r] || 0) + n; };
@@ -58,7 +60,10 @@ const nextSeat = (s, c) => { const i = s.order.indexOf(c); return [...s.order.sl
 function nextPlacer(s) {
   do s.setup.shift(); while (s.setup.length && s.players[s.setup[0]].left);
   s.current = s.setup[0] || s.order.find((c) => !s.players[c].left) || s.current;
+  if (!s.setup.length) beginTurn(s);
 }
+// Each turn begins with some more offers
+function beginTurn(s) { const p = s.players[s.current]; if (p.offers != null) p.offers += s.more; }
 
 function applyEvent(s, ev) {
   const p = s.players[ev.player];
@@ -99,8 +104,10 @@ function applyEvent(s, ev) {
     case "turnEnded": {
       s.turn = (ev.turnNumber || s.turn) + 1; // the event carries the turn that ended
       s.current = nextSeat(s, ev.player);
+      beginTurn(s);
       break;
     }
+    case "tradeProposed": if (p.offers != null) p.offers = Math.max(0, p.offers - 1); break;
     case "devCardBought":
       take(p, { wheat: 1, ore: 1, sheep: 1 });
       if (ev.card) p.dev[ev.card] = (p.dev[ev.card] || 0) + 1; else p.devUnknown++;
@@ -209,4 +216,4 @@ const COST = {
   roadBuilt: { wood: 1, brick: 1 }, settlementBuilt: { wood: 1, brick: 1, sheep: 1, wheat: 1 }, cityBuilt: { wheat: 2, ore: 3 },
   devCardBought: { sheep: 1, wheat: 1, ore: 1 },
 };
-if (typeof module !== "undefined") module.exports = { newState, applyEvent, handSize, devSize, roadLength, devStock, asSeen, offersOf, folded, talkFrom, TALK };
+if (typeof module !== "undefined") module.exports = { offerRule, newState, applyEvent, handSize, devSize, roadLength, devStock, asSeen, offersOf, folded, talkFrom, TALK };

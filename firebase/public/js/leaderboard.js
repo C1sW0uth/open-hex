@@ -26,18 +26,19 @@ if (!MODES.includes(mode)) {
 }
 
 function show(t) {
-  const list = t.full.filter(FILTERS.find(([k]) => k === filter)[2]), cols = [["rating", "Rating", ""], ["wr", "Win rate", ""], ["games", "Games", "hide"], ["wins", "Wins", "hide"]];
+  const list = t.full.filter(FILTERS.find(([k]) => k === filter)[2]), cols = [["rating", "Rating", ""], ["wr", "Win rate", ""], ["games", "Games", "hide"], ["wins", "Wins", "hide"], ["time", "Time per game", "hide"]];
   let sort = "rating";
   $("panel").innerHTML = `<nav class="pills" aria-label="Which bots" style="margin-top:16px">${FILTERS.map(([k, l]) => pill(address(mode, k), k === filter, l)).join("")}</nav>
     <table><thead><tr class="lab"><th>Bot</th>${cols.map(([k, l, c]) => `<th class="${c}"><button data-s="${k}" aria-pressed="${k === sort}">${l}</button></th>`).join("")}<th class="hide">Joined</th><th class="hide">Last played</th></tr></thead><tbody id="rows"></tbody></table>
-    <p class="note">± is how far a rating could be off. Bots with fewer than 20 rated games are provisional and have no rank yet.</p>
+    <p class="note">± is how far a rating could be off. Bots with fewer than 20 rated games are provisional and have no rank yet.
+      <span class="hide">Time per game is how long a bot takes over all its moves in a game, on average, measured by the server: it includes the network and any wait for other bots to answer an offer. Counted since December 30, 2026.</span></p>
     ${t.bots.length > 1 && !t.quiet ? `<details><summary>Rating chart and uncertainty</summary>${chart({ ...t, bots: t.bots.slice(0, 15) })}</details>` : ""}`;
   const rows = () => {
     const q = $("find").value.trim().toLowerCase(), found = list.filter((b) => b.name.toLowerCase().includes(q));
-    if (sort !== "rating") found.sort((a, b) => b[sort] - a[sort]);
+    if (sort !== "rating") found.sort((a, b) => (sort === "time" ? (a.time ?? Infinity) - (b.time ?? Infinity) || 0 : b[sort] - a[sort])); // the quickest first
     $("rows").innerHTML = found.map((b) => `<tr><td><span class="rk rk${b.rank || 0}">${b.rank || "–"}</span><a href="${botUrl(b.id)}">${esc(b.name)}</a>${!b.rank && within(b, ACTIVE_DAYS * 24) ? '<span class="prov" title="Fewer than 20 rated games, or no games with the ranked bots">provisional</span>' : ""}</td>
-      <td>${b.games ? `<b>${num(b.rating)}</b>${b.se ? `<span class="pm">± ${Math.round(b.se)}</span>` : ""}` : "–"}</td><td>${b.games ? `${b.wr}%` : "–"}</td><td class="hide">${num(b.games)}</td><td class="hide">${num(b.wins)}</td><td class="hide dimt">${b.joined ? ago(b.joined) : "–"}</td><td class="hide dimt">${b.last ? ago(b.last) : "–"}</td></tr>`).join("")
-      || `<tr><td colspan="7" class="dimt">${q ? "No bot here has that in its name." : `No bots have played in the ${filter === "recent" ? `last ${RECENT_HOURS} hours` : `last ${ACTIVE_DAYS} days`}. <a href="${address(mode, "all")}"><u>Show all bots</u></a>`}</td></tr>`;
+      <td>${b.games ? `<b>${num(b.rating)}</b>${b.se ? `<span class="pm">± ${Math.round(b.se)}</span>` : ""}` : "–"}</td><td>${b.games ? `${b.wr}%` : "–"}</td><td class="hide">${num(b.games)}</td><td class="hide">${num(b.wins)}</td><td class="hide">${b.time == null ? "–" : b.time < 10 ? `${b.time.toFixed(1)} s` : `${num(Math.round(b.time))} s`}</td><td class="hide dimt">${b.joined ? ago(b.joined) : "–"}</td><td class="hide dimt">${b.last ? ago(b.last) : "–"}</td></tr>`).join("")
+      || `<tr><td colspan="8" class="dimt">${q ? "No bot here has that in its name." : `No bots have played in the ${filter === "recent" ? `last ${RECENT_HOURS} hours` : `last ${ACTIVE_DAYS} days`}. <a href="${address(mode, "all")}"><u>Show all bots</u></a>`}</td></tr>`;
   };
   $("find").oninput = rows;
   $("panel").onclick = (e) => {

@@ -88,8 +88,8 @@ class Match {
     const again = this.info?.id === info.id;
     Object.assign(this, { info, events: [], series: [], parts: [], peekAt: null, turns: [], pos: -1, lost: false, rate: 1, seat: null });
     this.names = Object.fromEntries(info.players.map((p) => [p.color, p]));
-    this.head = newState(info.order, info.board);
-    this.state = newState(info.order, info.board);
+    this.head = newState(info.order, info.board, info.offers);
+    this.state = newState(info.order, info.board, info.offers);
     this.board.load(info.board);
     const el = $("board");
     el.classList.remove("deal"); void el.offsetWidth; el.classList.toggle("deal", !again);
@@ -106,7 +106,7 @@ class Match {
     const { pos, seat, playing } = this;
     this.open({
       id, live: false, players: d.players, mode: { 2: "1v1", 3: "3p", 4: "4p" }[d.turnOrder.length],
-      board: d.board, order: d.turnOrder, goal: d.config?.victoryPoints || 10, completedAt: d.completedAt, aborted: d.status === "aborted", winner: d.winnerBotId,
+      board: d.board, order: d.turnOrder, goal: d.config?.victoryPoints || 10, offers: offerRule(d.config), completedAt: d.completedAt, aborted: d.status === "aborted", winner: d.winnerBotId,
     });
     this.push(d.events);
     if (stay) {
@@ -124,7 +124,7 @@ class Match {
   live(id, g) {
     this.open({
       id, live: true, players: g.players, mode: g.mode, board: JSON.parse(g.boardJson),
-      order: JSON.parse(g.turnOrderJson), goal: JSON.parse(g.configJson || "{}").victoryPoints || 10,
+      order: JSON.parse(g.turnOrderJson), goal: JSON.parse(g.configJson || "{}").victoryPoints || 10, offers: offerRule(JSON.parse(g.configJson || "{}")),
     });
     let first = true;
     this.unsub = db.collection("games").doc(id).collection("events").orderBy("seq").onSnapshot((snap) => {
@@ -181,7 +181,7 @@ class Match {
 
   seek(to) {
     to = Math.min(this.events.length - 1, Math.max(0, to)); // -1 while a new match has no moves yet
-    if (to < this.pos) { this.state = newState(this.info.order, this.info.board); this.pos = -1; }
+    if (to < this.pos) { this.state = newState(this.info.order, this.info.board, this.info.offers); this.pos = -1; }
     while (this.pos < to) applyEvent(this.state, this.seen(this.events[++this.pos]));
     this.calm(); this.jumping = true;
     $("winner")?.remove();
@@ -538,7 +538,7 @@ class Match {
     box.innerHTML = `<i class="mark" aria-hidden="true"></i>${s.order.map((c) => `<article class="pl" data-c="${esc(c)}" style="--c:${pcol(c)}">
       <a class="nm" href="${botUrl(this.names[c]?.botId || "")}">${nm(c)}</a>
       <div class="vp"><b></b><small>/${Number(this.info.goal)}</small></div>
-      <p class="tags"><span class="t-army"></span><span class="t-road"></span></p>
+      <p class="tags"><span class="t-army"></span><span class="t-road"></span>${this.info.offers ? '<span class="t-offers"></span>' : ""}</p>
       <button class="seat" data-seat="${esc(c)}" aria-pressed="false" aria-label="Watch from ${nm(c)}'s seat">${icon("eye")}</button>
       <div class="hand" role="img"></div></article>`).join("")}`;
     for (const el of box.querySelectorAll(".pl")) {
@@ -556,7 +556,7 @@ class Match {
     for (const b of document.querySelectorAll("#players [data-seat]")) { b.setAttribute("aria-pressed", b.dataset.seat === this.seat); b.innerHTML = icon(this.seat && b.dataset.seat !== this.seat ? "shut" : "eye"); }
     // Everything so far, over again through these eyes, the race and the timeline too
     const at = this.pos, all = this.events.splice(0);
-    Object.assign(this, { series: [], parts: [], turns: [], head: newState(this.info.order, this.info.board) });
+    Object.assign(this, { series: [], parts: [], turns: [], head: newState(this.info.order, this.info.board, this.info.offers) });
     this.push(all);
     if (at < 0) return this.settle();
     this.pos = Infinity; this.seek(at);
@@ -590,6 +590,12 @@ class Match {
       const tag = (q, held, art, n, says) => { const x = el.querySelector(q); x.classList.toggle("held", held); x.innerHTML = `${icon(art)}<b>${n}</b>`; x.setAttribute("aria-label", says); x.title = says; };
       tag(".t-army", p.largestArmy, "army", p.knights, `${p.largestArmy ? "Largest army, " : ""}${plural(p.knights, "knight")}`);
       tag(".t-road", p.longestRoad, "roads", p.road, `${p.longestRoad ? "Longest road" : "Road"}, ${p.road} long`);
+      const o = el.querySelector(".t-offers");
+      if (o) {
+        const says = `${plural(p.offers, "offer")} left. Starts with ${this.info.offers.bank}, and gets ${this.info.offers.more} more each turn`;
+        o.innerHTML = `${icon("swap")}<b>${p.offers}</b><i style="--left:${Math.min(1, p.offers / this.info.offers.bank)}"></i>`;
+        o.classList.toggle("out", !p.offers); o.title = says; o.setAttribute("aria-label", says);
+      }
       el.classList.toggle("gone", p.left);
       el.classList.toggle("won", s.winner === c);
     }

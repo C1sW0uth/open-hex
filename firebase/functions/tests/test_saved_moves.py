@@ -135,7 +135,7 @@ class SavedMovesTest(unittest.TestCase):
         self.assertNotIn("games/g/privateEvents/00000007", wrote)
         self.assertIn("games/g/events/00000007", wrote)
 
-    def offer(self, by="a", now="2027-01-01T20:00:00+00:00", **action):
+    def offer(self, by="a", now="2026-12-31T20:00:00+00:00", **action):
         """An offer of red ("a", whose turn it is) or a counter-offer, when nobody has offers left"""
         s = main_phase()
         for p in s.players:
@@ -158,9 +158,9 @@ class SavedMovesTest(unittest.TestCase):
         self.assertIn("games/g/actionLog/log", db.docs)
 
     def test_any_cards_and_the_limit_start_together(self):
-        early = "2027-01-01T19:59:59+00:00"
+        early = "2026-12-31T19:59:59+00:00"
         r, _ = self.offer(now=early, requesting={}, requestingAny=True)
-        self.assertIn("start at 2027-01-01T20:00", r["error"])
+        self.assertIn("start at 2026-12-31T20:00", r["error"])
         r, _ = self.offer(requesting={}, requestingAny=True)
         self.assertIn("No offers left", r["error"])
 

@@ -15,11 +15,11 @@ from openhex import (
     Action, Edge, Event, GameConfig, GameState, OpenHexEngine, PendingAction, PlayerColor,
     generate_standard_board, from_json, to_json, game_log_to_json, game_log_from_json,
 )
-from openhex.board import VertexBuilding
+from openhex.board import Road, VertexBuilding
 from openhex.engine import PLAYER_TRADE_ACTIONS, is_player_trade
 from openhex.json_codec import _action_from_json
 from openhex.state import DiceResult
-from openhex.types import Resource
+from openhex.types import DevCard, Resource
 from services.hidden_info import filter_event_for_player, filter_state_for_player
 
 RED, BLUE, WHITE, ORANGE = PlayerColor.RED, PlayerColor.BLUE, PlayerColor.WHITE, PlayerColor.ORANGE
@@ -446,6 +446,40 @@ class Lifecycle(TradeCase):
         s, events = self.act(s, RED, "buildRoad", vertices=(edge.v1, edge.v2))
         self.assert_closed_by(events, ids)
         self.assertEqual(events[-1]["type"], "roadBuilt")
+
+    def test_a_settlement_or_a_city_closes_every_standing_offer(self):
+        for type_, built in (("buildSettlement", "settlementBuilt"), ("buildCity", "cityBuilt")):
+            with self.subTest(type_):
+                s, ids = self.standing()
+                vertex, edge = self.road_spot(s)
+                if type_ == "buildCity":
+                    s.board.settlements.append(VertexBuilding(vertex=vertex, player=RED))
+                else:
+                    s.board.roads.append(Road(edge, RED))
+                s, events = self.act(s, RED, type_, vertex=vertex)
+                self.assert_closed_by(events, ids)
+                self.assertEqual(events[len(ids)]["type"], built)
+                self.assertEqual(s.trades, [])
+
+    def test_playing_a_development_card_closes_every_standing_offer(self):
+        for card, type_, played, fields in (
+                (DevCard.KNIGHT, "playKnight", "knightPlayed", {}),
+                (DevCard.ROAD_BUILDING, "playRoadBuilding", "roadBuildingPlayed", {}),
+                (DevCard.YEAR_OF_PLENTY, "playYearOfPlenty", "yearOfPlentyPlayed", {"resources": [ORE, WHEAT]}),
+                (DevCard.MONOPOLY, "playMonopoly", "monopolyPlayed", {"resource": ORE})):
+            with self.subTest(type_):
+                s, ids = self.standing()
+                s.get_player(RED).dev_cards = {card: 1}
+                s.board.settlements.append(VertexBuilding(vertex=self.road_spot(s)[0], player=RED))   # room for a free road
+                if card == DevCard.KNIGHT:
+                    fields = {"location": next(t.location for t in s.board.tiles if t.location != s.board.robber)}
+                # Not `act`: road building leaves the free roads to be placed
+                result = self.engine.execute_action(s, Action(type=type_, player=RED, **fields))
+                self.assertTrue(result.success, result.error)
+                events = [to_json(e) for e in result.events]
+                self.assert_closed_by(events, ids)
+                self.assertEqual(events[len(ids)]["type"], played)
+                self.assertEqual(result.state.trades, [])
 
     def test_ending_the_turn_closes_every_standing_offer(self):
         s, ids = self.standing()

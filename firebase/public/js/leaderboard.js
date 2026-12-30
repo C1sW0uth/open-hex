@@ -33,7 +33,7 @@ function show(t) {
   $("panel").innerHTML = `<nav class="pills" aria-label="Which bots" style="margin-top:16px">${FILTERS.map(([k, l]) => pill(address(mode, k), k === filter, l)).join("")}</nav>
     <table><thead><tr class="lab"><th>Bot</th>${cols.map(([k, l, c]) => `<th class="${c}"><button data-s="${k}" aria-pressed="${k === sort}">${l}</button></th>`).join("")}<th class="hide">Joined</th><th class="hide">Last played</th></tr></thead><tbody id="rows"></tbody></table>
     <p class="note">± is how far a rating could be off. Bots with fewer than 20 rated games are provisional and have no rank yet.
-      <span class="hide">Turn time is how long a bot takes over one of its own turns, all moves together, on average. The server measures it, so it includes the network and any wait for an answer that never comes. Counted since December 30, 2026.</span></p>
+      <span class="hide">Turn time is how long a bot takes over one of its own turns, all moves together, on average. The server measures it, so it includes the network and any wait for an answer that never comes. Counted since December 30, 2026. <a href="/guide#faster">Make your bot faster</a>.</span></p>
     ${charted.length > 1 && !t.quiet ? `<details><summary>Rating chart and uncertainty</summary>${chart({ ...t, bots: charted.slice(0, 15) })}</details>` : ""}`;
   const rows = () => {
     const q = $("find").value.trim().toLowerCase(), found = list.filter((b) => b.name.toLowerCase().includes(q));

@@ -592,7 +592,7 @@ class Match {
       tag(".t-road", p.longestRoad, "roads", p.road, `${p.longestRoad ? "Longest road" : "Road"}, ${p.road} long`);
       const o = el.querySelector(".t-offers");
       if (o) {
-        const says = `${plural(p.offers, "offer")} left. Starts with ${this.info.offers.bank}, and gets ${this.info.offers.more} more each turn`;
+        const says = `${plural(p.offers, "offer")} left. Starts with ${this.info.offers.bank}, and gets ${this.info.offers.more} more at the start of each of its own turns`;
         o.innerHTML = `${icon("swap")}<b>${p.offers}</b><i style="--left:${Math.min(1, p.offers / this.info.offers.bank)}"></i>`;
         o.classList.toggle("out", !p.offers); o.title = says; o.setAttribute("aria-label", says);
       }

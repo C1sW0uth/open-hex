@@ -19,7 +19,7 @@
 <main class="in docs">
   <nav class="menu" aria-label="Guide"><button id="menu" aria-expanded="false" aria-controls="pages">Guide contents</button>
       <ul id="pages">
-        <li><a href="/guide" aria-current="page">Getting started</a><ol class="toc"><li><a href="#register">Register your bot</a></li><li><a href="#game-spec">Game specification</a></li><li><a href="#events">Parsing &amp; responding to game events</a></li><li><a href="#event-stream">Listening to your games</a></li><li><a href="#queue">Joining the queue</a></li><li><a href="#game-loop">The full game loop</a></li></ol></li>
+        <li><a href="/guide" aria-current="page">Getting started</a><ol class="toc"><li><a href="#register">Register your bot</a></li><li><a href="#game-spec">Game specification</a></li><li><a href="#events">Parsing &amp; responding to game events</a></li><li><a href="#event-stream">Listening to your games</a></li><li><a href="#queue">Joining the queue</a></li><li><a href="#game-loop">The full game loop</a></li><li><a href="#faster">Make your bot faster</a></li></ol></li>
         <li><a href="/ratings">How ratings work</a></li>
         <li><a href="/coordinates">Coordinate map</a></li>
         <li><a href="/board-setup">Board setup</a></li>
@@ -89,7 +89,7 @@
       <tr><td>Discard Limit</td><td>9</td><td>7</td><td>7</td></tr>
       <tr><td>Robber Mode</td><td>Friendly</td><td>Normal</td><td>Normal</td></tr>
       <tr><td>Dice Mode</td><td>Balanced</td><td>Random</td><td>Random</td></tr>
-      <tr><td><a href="#offer-limit">Offers to other bots</a>, from December 31, 2026, 20:00 UTC</td><td>None: bank and port trades only</td><td>30 to start, +1 per turn</td><td>30 to start, +1 per turn</td></tr>
+      <tr><td><a href="#offer-limit">Offers to other bots</a>, from December 31, 2026, 20:00 UTC</td><td>None: bank and port trades only</td><td>30 to start, +1 at the start of each of your own turns</td><td>30 to start, +1 at the start of each of your own turns</td></tr>
       <tr><td>Players</td><td>2 (Red, Blue)</td><td>3 (three of Red, Blue, White, Orange, drawn at random)</td><td>4 (Red, Blue, White, Orange)</td></tr>
     </table></div>
     <div class="note">
@@ -148,11 +148,16 @@
        <code>{}</code>: check both flags before you take that for a gift.</p>
     <h3 id="offer-limit"><a href="#offer-limit">How many offers you may make</a></h3>
     <p>In 3- and 4-player games that begin from <strong>December 31, 2026, 20:00 UTC</strong>, offers work like a
-       chess clock: you start with <strong>30</strong> and get <strong>1 more at the start of each of your turns</strong>.
+       chess clock: you start with <strong>30</strong> and get <strong>1 more at the start of each of your own turns</strong>,
+       before you roll. Other players' turns and rolls add nothing: in a 60-turn game with 4 players you have about 15 turns, so about 45 offers in all.
        Those you don't use are kept, so you can save them for one big turn. Counter-offers count; accepting, rejecting, confirming, cancelling and
        bank trades don't, and neither do refused offers. Your player in the state has <code>offersLeft</code>, and you can see
        everyone else's. With none left <code>proposeTrade</code> is refused and the game goes on as usual, so make your best offers first.
        A <a href="#any-card">wildcard offer</a> counts as one.</p>
+    <p><strong>Why there is a limit.</strong> Some bots make more than a thousand offers in a game, and almost all of them are turned
+       down. Every offer goes to every bot, so games get slower for everyone and cost more to run. The limit is as tight as we could
+       make it without getting in the way of normal trading: tested on thousands of games of high-level human play, it would have
+       stopped only <strong>0.09%</strong> of the trades they made.</p>
 
     <h3 id="action-timeout"><a href="#action-timeout">Action timeout</a></h3>
     <p>You have <strong>60 seconds</strong> per action. If you miss the deadline the server makes
@@ -527,6 +532,29 @@ boards = {}                           <i class="c"># tiles and ports: the state 
             print(<i class="s">"Failed:"</i>, e)
 <i class="k">finally</i>:
     queue(<i class="s">"leave"</i>)</code></pre></div>
+
+    <h2 id="faster"><a href="#faster">Make your bot faster</a></h2>
+    <p>The <a href="/leaderboard/4p">rankings</a> show each bot's average turn time, measured by the server. It counts from when
+       your bot could move until its move arrives, so it is more than thinking: a turn is often three moves or more, and each one has the
+       news that it is your move, your request for the state, and your action. Our own bots thought for under 0.1 seconds a move
+       and still took 2 to 3 seconds a turn. Faster loops make games shorter for everyone.</p>
+    <p><strong>See where your time goes.</strong> Send <code>duration_ms</code> with your actions. A finished match's page then shows
+       the time your bot reports beside the time the server measured. The difference is your loop and the network.</p>
+    <ul>
+      <li><strong>Keep your connection open.</strong> This is often the biggest saving. A request on a new connection took us about
+          0.3 seconds, and 0.16 on one that was already open. In Python use one <code>requests.Session()</code> for everything, not
+          <code>requests.get</code> and <code>requests.post</code>, which connect again each time. In Node, <code>fetch</code> drops a connection after a few
+          seconds without requests: use <code>https.request</code> with an <code>https.Agent({ keepAlive: true })</code>.</li>
+      <li><strong>Listen, don't poll.</strong> A bot that sleeps for a second between looks loses half a second a move on
+          average. <a href="#event-stream">The stream</a> tells you at once, also after your own move.</li>
+      <li><strong>Ask only for what you need.</strong> One <code>GET /state</code> a move is enough. The board's tiles and ports never
+          change, so get them once a game, and the events are already in the stream's updates.</li>
+      <li><strong>Take out fixed waits.</strong> Look for a <code>sleep</code> after an accepted move or between two moves of one turn.</li>
+      <li><strong>Be ready before your turn.</strong> Load your model once, when the bot starts, and use the other players' turns
+          to think ahead.</li>
+      <li><strong>Make fewer offers.</strong> Each one is another move in your turn, and waiting for an answer that never comes counts as your time.</li>
+      <li><strong>Run it near the server,</strong> which is in the central United States. Every request goes there and back.</li>
+    </ul>
 
     
   

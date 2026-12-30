@@ -468,7 +468,7 @@ class OpenHexEngine:
                     and (t.offering_any, t.requesting_any) == (a.offering_any, a.requesting_any)):
                 return f"An identical offer is already standing (tradeId {t.trade_id})"
         if player.offers_left is not None and player.offers_left < 1:
-            return f"{NO_OFFERS_LEFT}: you get {s.config.offer_increment} more at the start of each of your turns"
+            return f"{NO_OFFERS_LEFT}: you get {s.config.offer_increment} more at the start of each of your own turns"
         return None
 
     def _validate_propose_trade(self, s: GameState, a: Action) -> str | None:

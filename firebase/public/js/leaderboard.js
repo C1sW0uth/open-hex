@@ -26,14 +26,14 @@ if (!MODES.includes(mode)) {
 }
 
 function show(t) {
-  const list = t.full.filter(FILTERS.find(([k]) => k === filter)[2]), cols = [["rating", "Rating", ""], ["wr", "Win rate", ""], ["games", "Games", "hide"], ["wins", "Wins", "hide"], ["time", "Time per game", "hide"]];
+  const list = t.full.filter(FILTERS.find(([k]) => k === filter)[2]), cols = [["rating", "Rating", ""], ["wr", "Win rate", ""], ["games", "Games", "hide"], ["wins", "Wins", "hide"], ["time", "Turn time", "hide"]];
   const charted = t.bots.filter((b) => list.includes(b));
   const wider = filter === "recent" && t.full.some((b) => within(b, ACTIVE_DAYS * 24)) ? "month" : "all"; // where an empty list points
   let sort = "rating";
   $("panel").innerHTML = `<nav class="pills" aria-label="Which bots" style="margin-top:16px">${FILTERS.map(([k, l]) => pill(address(mode, k), k === filter, l)).join("")}</nav>
     <table><thead><tr class="lab"><th>Bot</th>${cols.map(([k, l, c]) => `<th class="${c}"><button data-s="${k}" aria-pressed="${k === sort}">${l}</button></th>`).join("")}<th class="hide">Joined</th><th class="hide">Last played</th></tr></thead><tbody id="rows"></tbody></table>
     <p class="note">± is how far a rating could be off. Bots with fewer than 20 rated games are provisional and have no rank yet.
-      <span class="hide">Time per game is how long a bot takes over all its moves in a game, on average, measured by the server: it includes the network and any wait for other bots to answer an offer. Counted since December 30, 2026.</span></p>
+      <span class="hide">Turn time is how long a bot takes over one of its own turns, all moves together, on average. The server measures it, so it includes the network and any wait for an answer that never comes. Counted since December 30, 2026.</span></p>
     ${charted.length > 1 && !t.quiet ? `<details><summary>Rating chart and uncertainty</summary>${chart({ ...t, bots: charted.slice(0, 15) })}</details>` : ""}`;
   const rows = () => {
     const q = $("find").value.trim().toLowerCase(), found = list.filter((b) => b.name.toLowerCase().includes(q));

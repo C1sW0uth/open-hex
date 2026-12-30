@@ -171,7 +171,7 @@ function compare(info, a) {
     ${group("Trading with the bank", row("Trades", (p) => p.bank, 0), row("Cards paid per card", (p) => (p.took ? p.gave / p.took : null), -1, one))}
     ${group("Building", row("Roads built", (p) => p.road, 0), row("Settlements built", (p) => p.town), row("Cities built", (p) => p.city), row("Development cards bought", (p) => p.dev, 0), row("Other special cards played", (p) => p.played, 0), row("Cards taken by monopoly", (p) => p.mono))}
     ${times("Time per move, as each bot reports it", "count", "totalMs", "maxMs")}
-    ${times("Time per move, measured by the server", "serverCount", "serverMs", "serverMaxMs")}</table></div>${think.some((t) => t?.serverCount) ? '<p class="note">The server counts from when a bot could move until its move arrives, so this includes the network and any wait for other bots to answer an offer.</p>' : ""}</section>`;
+    ${times("Time per move, measured by the server", "serverCount", "serverMs", "serverMaxMs")}</table></div>${think.some((t) => t?.serverCount) ? '<p class="note">The server counts from when a bot could move until its move arrives, so this includes the network and any wait for an answer that never comes.</p>' : ""}</section>`;
 }
 
 const moments = (a) => (a.moments.length ? `<section class="st" id="moments"><h2>Turning points</h2><ol class="moms">${a.moments.map((m) => `<li><button data-go="${m.i}"><span class="tn">Turn ${m.turn}</span><span>${m.html}</span><span class="nt">${m.note}</span><span class="go">Watch ${chev}</span></button></li>`).join("")}</ol></section>` : "");

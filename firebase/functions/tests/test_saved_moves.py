@@ -173,13 +173,13 @@ class SavedMovesTest(unittest.TestCase):
                 wrote[ref.path] = data
         db = _Db({"games/g": {
             "mode": "1v1", "winnerBotId": "a", "players": [{"botId": "a"}, {"botId": "b"}],
-            "durationStats": {"a": {"totalMs": 5, "count": 1, "maxMs": 5, "serverMs": 900, "serverCount": 3, "serverMaxMs": 400},
+            "durationStats": {"a": {"totalMs": 5, "count": 1, "maxMs": 5, "serverMs": 900, "serverCount": 3, "serverMaxMs": 400, "turnMs": 800, "turns": 2},
                               "b": {"totalMs": 5, "count": 1, "maxMs": 5}}}})   # nothing the server measured
         with mock.patch.object(_Ref, "update", Row.update, create=True), mock.patch.object(_Ref, "set", Row.set, create=True), \
                 mock.patch.dict(self.gm, _get_db=lambda: db, firestore=mock.Mock(Increment=lambda n: ("+", n))):
             self.gm["_update_records"]("g")
-        self.assertEqual((wrote["bots/a"]["serverMs1v1"], wrote["bots/a"]["serverGames1v1"]), (("+", 900), ("+", 1)))
-        self.assertNotIn("serverMs1v1", wrote["bots/b"])
+        self.assertEqual((wrote["bots/a"]["turnMs1v1"], wrote["bots/a"]["turns1v1"]), (("+", 800), ("+", 2)))
+        self.assertNotIn("turnMs1v1", wrote["bots/b"])
 
     def test_the_servers_time_is_saved_with_the_move(self):
         clock = {"last": 1000, "turn": 1000, "moves": {"red": 900}, "trades": {}}
@@ -192,6 +192,19 @@ class SavedMovesTest(unittest.TestCase):
         wrote, _ = self.first_move()   # a game that began without it
         self.assertEqual(wrote["games/g"]["durationStats"], {})
         self.assertNotIn("clock", wrote["games/g/private/state"])
+
+    def test_the_time_of_a_turn_is_all_the_bots_moves_in_it(self):
+        state = GameState.new_game(GameConfig(num_players=2), generate_standard_board(1), [PlayerColor.RED, PlayerColor.BLUE])
+        state.is_setup_phase, state.turn_number, state.pending_action = False, 1, None
+        clock = {"last": 1000, "turn": 1000, "moves": {"red": 900}, "trades": {}}
+        db = _Db({"games/g": {"status": "active", "actionCount": 0, "nextEventSeq": 7, "durationStats": {},
+                              "players": [{"botId": "a", "name": "A", "color": "red"}, {"botId": "b", "name": "B", "color": "blue"}]},
+                  "games/g/private/state": {"seed": 1, "engineSeed": "s", "stateJson": json.dumps(to_json(state)), "clock": clock}})
+        with mock.patch.dict(self.gm, _get_db=lambda: db, _now_ms=mock.Mock(side_effect=[1250, 1300])):
+            r = self.gm["process_action"]("g", "a", {"type": "rollDice"})
+        self.assertTrue(r["success"], r["error"])
+        stats = db.wrote["games/g"]["durationStats"]["a"]
+        self.assertEqual((stats["turnMs"], stats["turns"]), (250, 1))
 
     def test_an_offer_past_the_last_one_is_not_logged_on_the_bots_own_turn(self):
         r, db = self.offer()

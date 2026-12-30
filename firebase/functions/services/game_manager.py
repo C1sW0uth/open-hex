@@ -448,6 +448,9 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
                 bot_stats["serverMs"] = bot_stats.get("serverMs", 0) + took
                 bot_stats["serverCount"] = bot_stats.get("serverCount", 0) + 1
                 bot_stats["serverMaxMs"] = max(bot_stats.get("serverMaxMs", 0), took)
+                if current and not state.is_setup_phase:   # on its own turn; each has one roll
+                    bot_stats["turnMs"] = bot_stats.get("turnMs", 0) + took
+                    bot_stats["turns"] = bot_stats.get("turns", 0) + (action.type == "rollDice")
             now = _now_ms()
             clock = {"last": now, "turn": now if current else clock["turn"], "moves": {**clock["moves"], bot_color: now},
                      "trades": {str(t.trade_id): clock["trades"].get(str(t.trade_id), now) for t in new_state.trades}}
@@ -573,9 +576,9 @@ def _update_records(game_id: str) -> None:
         }
         # The rankings show the server's time only: what a bot reports is its own word
         stats = (game.get("durationStats") or {}).get(p["botId"]) or {}
-        if stats.get("serverCount"):
-            fields[f"serverMs{mode}"] = firestore.Increment(stats["serverMs"])
-            fields[f"serverGames{mode}"] = firestore.Increment(1)
+        if stats.get("turns"):
+            fields[f"turnMs{mode}"] = firestore.Increment(stats["turnMs"])
+            fields[f"turns{mode}"] = firestore.Increment(stats["turns"])
         if len(players) == 2:
             fields["lastOpponentId"] = next(q["botId"] for q in players if q is not p)
         db.collection("bots").document(p["botId"]).update(fields)

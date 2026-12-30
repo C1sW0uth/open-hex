@@ -32,7 +32,7 @@ SECONDS_PER_IDLE_SEND = 3
 NEW_BOTS_SAVED = 10
 SECONDS_PER_NEW_BOT = 6 * 60
 # When any-card offers may be made, and the limit below starts for new games
-TRADE_RULES_FROM = "2027-01-01T20:00:00+00:00"
+TRADE_RULES_FROM = "2026-12-31T20:00:00+00:00"
 # Offers a bot may make in a game, like a chess clock: so many to start with and
 # some more at the start of each of its turns, unused ones kept. Counter-offers
 # count, answers don't. Games created before then have no limit. In 12,533

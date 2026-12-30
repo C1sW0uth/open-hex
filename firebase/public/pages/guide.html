@@ -127,7 +127,7 @@
        <a href="#event-stream">event stream</a> tells you of each offer as it is made. Both sides of an offer must be non-empty (a <a href="#any-card">wildcard</a> is enough) and no resource may be on both sides.
        See the <a href="/events-reference">Events Reference</a> for the trade events.</p>
     <h3 id="any-card"><a href="#any-card">Wildcard offers (any card)</a></h3>
-    <p>From <strong>January 1, 2027, 20:00 UTC</strong>, one side of an offer or counter-offer may have a <strong>wildcard</strong>: one card of
+    <p>From <strong>December 31, 2026, 20:00 UTC</strong>, one side of an offer or counter-offer may have a <strong>wildcard</strong>: one card of
        any kind, alone or beside named cards. Add one of these flags to <code>proposeTrade</code>:</p>
     <ul>
       <li><code>requestingAny: true</code> asks for a card of any kind: &ldquo;1 wood for anything&rdquo;.</li>
@@ -146,7 +146,7 @@
        <code>true</code>. The named cards stay in <code>offering</code> and <code>requesting</code>, so a side with only a wildcard is
        <code>{}</code>: check both flags before you take that for a gift.</p>
     <h3 id="offer-limit"><a href="#offer-limit">How many offers you may make</a></h3>
-    <p>In games that begin from <strong>January 1, 2027, 20:00 UTC</strong>, offers work like a
+    <p>In games that begin from <strong>December 31, 2026, 20:00 UTC</strong>, offers work like a
        chess clock: you start with <strong>30</strong> and get <strong>1 more at the start of each of your turns</strong>.
        Those you don't use are kept, so you can save them for one big turn. Counter-offers count; accepting, rejecting, confirming, cancelling and
        bank trades don't, and neither do refused offers. Your player in the state has <code>offersLeft</code>, and you can see

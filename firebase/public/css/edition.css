@@ -150,7 +150,6 @@ summary:hover {color:var(--ink)}
  th button {letter-spacing:0}
  td {font-size:var(--detail)}
  .rk {min-width:20px;margin-right:4px}
- #games td:first-child {width:46%}
  .sec,.end,.box {margin-top:48px}
  .top-b {padding-block:32px 24px}
  .big-n {margin:0;display:flex;align-items:center;gap:12px}
@@ -197,9 +196,6 @@ summary:hover {color:var(--ink)}
  .box h2,.sec h2,.rank-head h2 {font-size:var(--title)}
  .duel {grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr)}
  .style>div {font-size:var(--detail)}
- #games td:first-child {width:auto}
- #games td:nth-last-child(2) {width:32%}
- #games td:last-child {width:24%}
  .seat {min-width:32px}
  .pl:not(:has(.rc)) .hand:empty {height:0}
 }
@@ -252,7 +248,6 @@ th button,.more,.watch {padding-inline:0}
 #find:hover {border-color:var(--dim)}
 #more {display:flex}
 #rank td {height:56px}
-@media(max-width:1200px) {.tally {display:none}}
 @media(max-width:820px) {#find {width:100%;margin:0;font-size:var(--body)}}
 /* The race: points are pieces on a track, each as wide as it is worth */
 #race {height:auto;font-size:var(--detail)}
@@ -441,3 +436,22 @@ footer a:hover {color:var(--ink);text-decoration:underline;text-underline-offset
 @media(min-width:821px) {.tags .t-offers {display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:30px;line-height:17px;font-variant-numeric:tabular-nums}.tags .t-offers .ic {width:20px;height:20px}}
 @media(min-width:821px) and (max-height:900px) {.tags .t-offers {line-height:15px}.tags .t-offers .ic {width:17px;height:17px}}
 @media(max-width:820px) {.tags .t-offers .ic {width:14px;height:14px;margin-right:2px}.t-offers i {display:none}}
+/* Every screen shows every column. On a phone the table scrolls sideways under its first column, and the
+   edge is shaded while there is more to see */
+.heads {display:flex;gap:48px;white-space:nowrap}
+.wide {overscroll-behavior-inline:contain}
+@media(max-width:820px) {
+ .wide {background:linear-gradient(to left,var(--bg) 40%,transparent) 100% 0/56px 100% no-repeat local,
+   linear-gradient(to left,light-dark(#0003,#000a),transparent) 100% 0/20px 100% no-repeat scroll}
+ .wide table {width:max-content;min-width:100%}
+ .wide :is(th,td) {white-space:nowrap;padding-inline:10px}
+ .wide :is(th,td):first-child {position:sticky;left:0;z-index:1;max-width:42vw;padding-inline:2px 8px;white-space:normal;background:var(--bg)}
+ .wide tbody tr:hover td:first-child {padding-left:2px;box-shadow:none;background:var(--deep)}
+ .wide .opp {white-space:normal;max-width:240px}
+ .heads {gap:40px}
+ .heads .big-n {display:block}
+}
+@media(max-width:380px) {
+ .wide :is(th,td) {padding-inline:6px}
+ .wide :is(th,td):first-child {max-width:37vw}
+}

@@ -128,6 +128,12 @@
        <code>rejectTrade</code>, or a counter-offer that names every card, which the current player can take at once;
        the current player answers a counter-offer that has one with a new offer. The named cards stay in <code>offering</code> and <code>requesting</code>, so a side with only
        an any card is <code>{}</code>: check the two flags before you take that for a gift.</p>
+    <p id="offer-limit"><strong>How many offers.</strong> In games that begin from <strong>January 6, 2027, 06:00 UTC</strong>, offers work like a
+       chess clock: you start with <strong>30</strong> and get <strong>1 more at the start of each of your turns</strong>.
+       Those you don't use are kept, so you can save them for one big turn. Counter-offers count; accepting, rejecting, confirming, cancelling and
+       bank trades don't, and neither do refused offers. Your player in the state has <code>offersLeft</code>, and you can see
+       everyone else's. With none left <code>proposeTrade</code> is refused and the game goes on as usual, so make your best offers first.
+       An <a href="#any-card">any card</a> offer is one offer.</p>
     <p>Answering is optional: offers never set <code>pendingAction</code> and never hold up the game. The state's
        <code>trades</code> array lists the standing offers and every seat's answer, and the
        <a href="#event-stream">event stream</a> tells you of each offer as it is made. Both sides of an offer must be non-empty and no resource may be on both sides.

@@ -123,6 +123,9 @@ def create_game(mode: str, bot_ids: list[str], seed: int | None = None) -> str:
         )
         colors = [PlayerColor.RED, PlayerColor.BLUE, PlayerColor.WHITE, PlayerColor.ORANGE]
 
+    if _now_iso() >= cfg.OFFERS_LIMITED_FROM:
+        game_config.offer_bank, game_config.offer_increment = cfg.OFFER_BANK, cfg.OFFER_INCREMENT
+
     rng = random.Random(seed)
     shuffled_colors = list(colors)
     rng.shuffle(shuffled_colors)

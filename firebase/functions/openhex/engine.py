@@ -464,6 +464,8 @@ class OpenHexEngine:
             if (t.proposer == a.player and t.offering == offering and t.requesting == requesting
                     and (t.offering_any, t.requesting_any) == (a.offering_any, a.requesting_any)):
                 return f"An identical offer is already standing (tradeId {t.trade_id})"
+        if player.offers_left is not None and player.offers_left < 1:
+            return f"No offers left: you get {s.config.offer_increment} more at the start of each of your turns"
         return None
 
     def _validate_propose_trade(self, s: GameState, a: Action) -> str | None:
@@ -827,7 +829,7 @@ class OpenHexEngine:
                 s.is_setup_phase = False
                 s.turn_number = 1
                 s.current_player = s.seats_in_play()[0]
-                s.pending_action = PendingAction(type="rollDice")
+                self._begin_turn(s)
                 # Reshuffle balanced dice for main phase
                 if s.config.dice_mode == DiceMode.BALANCED and s.balanced_dice is not None:
                     s.balanced_dice._reshuffle(self.rng)
@@ -1061,6 +1063,9 @@ class OpenHexEngine:
         s.trades.append(trade)
         s.next_trade_id += 1
         s.trades_proposed_this_turn += 1
+        creator = s.get_player(a.player)
+        if creator.offers_left is not None:
+            creator.offers_left -= 1
         events.append(Event(type="tradeProposed", player=a.player,
                             trade_id=trade.trade_id,
                             offering=trade.offering, requesting=trade.requesting,
@@ -1236,7 +1241,13 @@ class OpenHexEngine:
         s.current_player = next(s.turn_order[(idx + k) % n] for k in range(1, n + 1)
                                 if s.turn_order[(idx + k) % n] not in s.left_players)
         s.turn_number += 1
+        self._begin_turn(s)
+
+    def _begin_turn(self, s: GameState):
         s.pending_action = PendingAction(type="rollDice")
+        player = s.get_player(s.current_player)
+        if player.offers_left is not None:
+            player.offers_left += s.config.offer_increment
 
     # -- leaving -------------------------------------------------------------
 

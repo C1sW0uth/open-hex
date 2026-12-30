@@ -398,6 +398,7 @@ def _player_to_json(p: PlayerState) -> dict:
         "playedDevCards": _devcard_map_to_json(p.played_dev_cards),
         "knightsPlayed": p.knights_played,
         "longestRoadLength": p.longest_road_length,
+        **({} if p.offers_left is None else {"offersLeft": p.offers_left}),
     }
 
 
@@ -410,6 +411,7 @@ def _player_from_json(d: dict) -> PlayerState:
         played_dev_cards=_devcard_map_from_json(d.get("playedDevCards", {})),
         knights_played=d.get("knightsPlayed", 0),
         longest_road_length=d.get("longestRoadLength", 0),
+        offers_left=d.get("offersLeft"),
     )
 
 
@@ -427,6 +429,7 @@ def _config_to_json(c: GameConfig) -> dict:
         "maxSettlements": c.max_settlements,
         "maxCities": c.max_cities,
         "maxRoads": c.max_roads,
+        **({} if c.offer_bank is None else {"offerBank": c.offer_bank, "offerIncrement": c.offer_increment}),
     }
 
 
@@ -440,6 +443,8 @@ def _config_from_json(d: dict) -> GameConfig:
         max_settlements=d.get("maxSettlements", 5),
         max_cities=d.get("maxCities", 4),
         max_roads=d.get("maxRoads", 15),
+        offer_bank=d.get("offerBank"),
+        offer_increment=d.get("offerIncrement", 1),
     )
 
 

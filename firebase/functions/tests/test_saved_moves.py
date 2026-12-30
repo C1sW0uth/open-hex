@@ -81,6 +81,7 @@ class SavedMovesTest(unittest.TestCase):
             r = self.gm["process_action"]("g", "a", {"type": "placeInitialSettlement",
                                                      "vertex": {"x": v.x, "y": v.y, "z": v.z}})
         self.assertTrue(r["success"], r["error"])
+        self.db = db
         return db.wrote, r
 
     def test_events_commit_with_the_state(self):
@@ -113,6 +114,21 @@ class SavedMovesTest(unittest.TestCase):
         full, shown = (json.loads(wrote[f"games/g/{c}/00000007"]["eventJson"]) for c in ("privateEvents", "events"))
         self.assertIn("vertex", full)
         self.assertEqual(shown, {"type": full["type"]})
+
+    def test_a_game_that_saves_nothing_twice(self):
+        wrote, _ = self.first_move(privateEvents=True, savedOnce=True)
+        self.assertEqual(set(wrote), {"games/g", "games/g/private/state", "games/g/events/00000007"})
+        saved = wrote["games/g/events/00000007"]
+        self.assertEqual(json.loads(saved["actionJson"])["type"], "placeInitialSettlement")
+        self.assertNotIn("hidden", saved)
+        self.assertNotIn("games/g/actionLog/log", self.db.docs)
+
+    def test_an_event_that_hides_something_keeps_its_private_copy(self):
+        with mock.patch.dict(self.gm, public_event=lambda e, seats: {"type": e["type"]}):
+            wrote, _ = self.first_move(privateEvents=True, savedOnce=True)
+        full, shown = (wrote[f"games/g/{c}/00000007"] for c in ("privateEvents", "events"))
+        self.assertIn("vertex", json.loads(full["eventJson"]))
+        self.assertEqual((set(json.loads(shown["eventJson"])), shown["hidden"]), ({"type"}, True))
 
     def test_a_game_from_before_the_split_keeps_one_copy(self):
         wrote, _ = self.first_move()

@@ -23,7 +23,7 @@ from openhex.json_codec import (
 )
 
 from services.game_manager import (
-    process_action, check_timeouts, create_game, _now_iso, load_state, event_docs, replay_json,
+    process_action, check_timeouts, create_game, _now_iso, load_state, event_docs, action_log, replay_json,
 )
 from services.hidden_info import event_for_bot, filter_state_for_player
 from services.matchmaker import run_matchmaking
@@ -701,16 +701,10 @@ def get_action_log(game_id):
     if not game_doc.exists:
         return jsonify({"detail": "Game not found"}), 404
 
-    logs = list(
-        db.collection("games").document(game_id).collection("actionLog")
-        .order_by("createdAt")
-        .stream()
-    )
     entries = []
-    for ldoc in logs:
-        ldata = ldoc.to_dict()
+    for ldata in action_log(game_id, game_doc.to_dict(), db):
         entries.append({
-            "id": ldoc.id,
+            "id": ldata["id"],
             "bot_id": ldata["botId"],
             "bot_name": ldata.get("botName", "?"),
             "action": json.loads(ldata["actionJson"]),

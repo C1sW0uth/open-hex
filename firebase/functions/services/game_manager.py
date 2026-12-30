@@ -451,9 +451,20 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
                 if current and not state.is_setup_phase:   # on its own turn; each has one roll
                     bot_stats["turnMs"] = bot_stats.get("turnMs", 0) + took
                     bot_stats["turns"] = bot_stats.get("turns", 0) + (action.type == "rollDice")
+            # The turn going on so far; None when a part of it was not measured
+            own = clock.get("own")
+            if current and not state.is_setup_phase:
+                own = None if own is None or took is None else own + took
+            if new_state.turn_number != state.turn_number or new_state.winner is not None:
+                if own is not None and current:   # a whole turn
+                    bot_stats = dur_stats[bot_id]
+                    bot_stats["turnMinMs"] = min(bot_stats.get("turnMinMs", own), own)
+                    bot_stats["turnMaxMs"] = max(bot_stats.get("turnMaxMs", own), own)
+                own = 0
             now = _now_ms()
             clock = {"last": now, "turn": now if current else clock["turn"], "moves": {**clock["moves"], bot_color: now},
-                     "trades": {str(t.trade_id): clock["trades"].get(str(t.trade_id), now) for t in new_state.trades}}
+                     "trades": {str(t.trade_id): clock["trades"].get(str(t.trade_id), now) for t in new_state.trades},
+                     **({} if own is None else {"own": own})}
 
         # Update game document; the state and seed go to the private document
         update = {
@@ -579,6 +590,9 @@ def _update_records(game_id: str) -> None:
         if stats.get("turns"):
             fields[f"turnMs{mode}"] = firestore.Increment(stats["turnMs"])
             fields[f"turns{mode}"] = firestore.Increment(stats["turns"])
+        if "turnMaxMs" in stats:
+            fields[f"turnMinMs{mode}"] = firestore.Minimum(stats["turnMinMs"])
+            fields[f"turnMaxMs{mode}"] = firestore.Maximum(stats["turnMaxMs"])
         if len(players) == 2:
             fields["lastOpponentId"] = next(q["botId"] for q in players if q is not p)
         db.collection("bots").document(p["botId"]).update(fields)

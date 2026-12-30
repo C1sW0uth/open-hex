@@ -21,6 +21,8 @@ beside this file, `follow` does that part:
             except MissingEvents:
                 break                  # others did something first: the stream is about to say what
 
+example_bot.py is a whole bot that does this.
+
 `state` is the API's, field by field, in your bot's coordinate format, and
 always has the tiles and ports, which GET /state leaves out after the setup.
 It is rebuilt from the first event, so give `apply` all of them; it skips
@@ -34,6 +36,7 @@ It also knows what the state doesn't say:
 counts the cards of another seat. With two players there is one answer. With
 more, a robber's catch between two others is hidden, and each card it may have
 been is followed until something they spend or offer rules it out.
+https://openhex.io/accumulator has more.
 """
 
 from __future__ import annotations
@@ -125,6 +128,7 @@ class Game:
         self.order = said["turnOrder"]
         self.indices = isinstance(said["board"]["robberHex"], int)   # the bot's coordinate format
         self.seq = -1        # the last event applied
+        self._ahead = {}     # seq -> an event that came before one still missing
         self.over = False
         board = board.get("board", board)
         tiles = [{**t, "hex": hex_index(t["hex"])} for t in board["tiles"]]
@@ -221,18 +225,18 @@ class Game:
 
     def apply(self, events: list[dict]) -> None:
         """Take in events as the API gives them, `{"seq": 57, "event": {...}}`, in order. Those it has
-        had are skipped. Raises MissingEvents, with nothing after the gap taken in, when some are missing."""
-        for e in events:
-            if e["seq"] <= self.seq:
-                continue
-            if e["seq"] != self.seq + 1:
-                raise MissingEvents(f"event {self.seq + 1} is missing: the next one here is {e['seq']}")
-            event = e["event"]
+        had are skipped. Raises MissingEvents when some are missing: the state is then as it was before the
+        first of those, and the events after it are kept until it comes."""
+        self._ahead.update((e["seq"], e["event"]) for e in events if e["seq"] > self.seq)
+        while self.seq + 1 in self._ahead:
+            event = self._ahead.pop(self.seq + 1)
             self._settle_robber(event)
             handler = getattr(self, "_" + event["type"], None)
             if handler is not None:
                 handler(event)
-            self.seq = e["seq"]
+            self.seq += 1
+        if self._ahead:
+            raise MissingEvents(f"event {self.seq + 1} is missing: the next one here is {min(self._ahead)}")
 
     def _settle_robber(self, event: dict | None = None) -> None:
         """After a 7, whether there is a hex to move the robber to. It depends on the points everyone

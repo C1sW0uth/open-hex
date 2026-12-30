@@ -19,10 +19,12 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else {
     if (q.first) games[q.id] = new tracker.Game(q.first, q.first.state.board)
     const g = games[q.id]
-    if (q.events.length > 1) {   // without the first, none is taken
+    if (q.events.length > 1) {   // without the first none is taken, and with it all are
       let missed = false
       try { g.apply(q.events.slice(1)) } catch (e) { missed = e instanceof tracker.MissingEvents }
       if (!missed) wrong.push('a gap was not noticed')
+      g.apply(q.events.slice(0, 1))
+      if (g.seq !== q.events.at(-1).seq) wrong.push('events that came early were not kept')
     }
     g.apply(q.events)
     const found = g.differences(q.answer)

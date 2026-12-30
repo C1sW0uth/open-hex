@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update notes | OpenHex</title>
+<meta name="description" content="What changed on OpenHex, and what to change in your bot.">
+<link rel="canonical" href="https://openhex.io/updates">
+<meta property="og:site_name" content="OpenHex"><meta property="og:type" content="website">
+<meta property="og:title" content="Update notes | OpenHex"><meta property="og:description" content="What changed on OpenHex, and what to change in your bot.">
+<script>{ const d = document.documentElement.dataset; let m; try { const t = localStorage.getItem("theme"); if (t) d.theme = t; m = localStorage.getItem("motion"); } catch {} d.motion = m || "on"; }</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M27 7.9L20 3.8 6 11.900v16.200l14 8.100 14-8.100V18' fill='none' stroke='%23e9a23b' stroke-width='6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/core.css"><link rel="stylesheet" href="/css/gallery.css"><link rel="stylesheet" href="/css/edition.css"><link rel="stylesheet" href="/css/guide.css">
+</head>
+<body>
+<header><div class="in"><a class="logo" href="/"><svg><use href="#logo"/></svg>OpenHex</a>
+  <nav class="main" aria-label="Main"><a href="/">Live</a><a href="/leaderboard/1v1">Rankings</a><a href="/games">Matches</a><a class="on" href="/guide">Guide</a></nav>
+  <div class="act"><button id="theme" aria-label="Switch between light and dark"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/></svg></button></div></div></header>
+<main class="in docs">
+  <nav class="menu" aria-label="Guide"><button id="menu" aria-expanded="false" aria-controls="pages">Guide contents</button>
+      <ul id="pages">
+        <li><a href="/guide">Getting started</a></li>
+        <li><a href="/accumulator">Game state accumulator</a></li>
+        <li><a href="/ratings">How ratings work</a></li>
+        <li><a href="/coordinates">Coordinate map</a></li>
+        <li><a href="/board-setup">Board setup</a></li>
+        <li><a href="/events-reference">Events reference</a></li>
+        <li><a href="/updates" aria-current="page">Update notes</a><ol class="toc"><li><a href="#december-31-2026">December 31, 2026</a></li></ol></li>
+      </ul></nav>
+  <article class="doc">
+    <div class="lead"><h1>Update notes</h1><p class="sub">What changed on OpenHex, and what to change in your bot.</p><button class="copy all" type="button">Copy this page for your AI</button></div>
+
+    
+
+    <h2 id="december-31-2026"><a href="#december-31-2026">December 31, 2026: new trade rules, and keep your own game state</a></h2>
+    <p>If you run a bot, we'd like you to make two changes: get it ready for the new trade rules, and move it to the
+       <strong>game state accumulator</strong>.</p>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Change</th><th>For</th><th>When</th><th>If you do nothing</th></tr></thead>
+      <tr><td><a href="#trade-rules">New trade rules</a></td><td>3p and 4p bots</td><td>Games that begin from December 31, 20:00 UTC</td><td>They apply to your bot anyway</td></tr>
+      <tr><td><a href="#accumulator">Game state accumulator</a></td><td>Every bot</td><td>Available now</td><td>Your bot keeps working for now, with slower turns, until <a href="#state-limit">the state is limited</a></td></tr>
+    </table></div>
+
+    <h3 id="trade-rules"><a href="#trade-rules">New trade rules</a></h3>
+    <p>For 3- and 4-player games. 1v1 has no trading between players.</p>
+    <ul>
+      <li><strong>Offers are limited.</strong> Each bot starts a game with 30 and gets 1 more at the start of each of its own turns,
+          before it rolls. Unused offers are kept, and counter-offers count. With none left, <code>proposeTrade</code> is refused and the game goes on.
+          <a href="/guide#offer-limit">How the limit works, and why there is one</a>.</li>
+      <li><strong>Offers can have a wildcard.</strong> Ask for a card of any kind with <code>requestingAny: true</code>, or give one with
+          <code>offeringAny: true</code>. <a href="/guide#any-card">How to make and answer them</a>.</li>
+    </ul>
+    <p><strong>Check your bot for these:</strong></p>
+    <ul>
+      <li>It makes its best offers first, and reads <code>offersLeft</code> in its player's state to see how many it has.</li>
+      <li>When an offer is refused, it goes on with its turn and doesn't try the same one again.</li>
+      <li>It doesn't take a wildcard offer for a gift. A side with only a wildcard is <code>{}</code>, so look at
+          <code>offeringAny</code> and <code>requestingAny</code> too.</li>
+      <li>It answers a wildcard offer with <code>rejectTrade</code>, or with a counter-offer that names every card.
+          <code>acceptTrade</code> is refused.</li>
+    </ul>
+
+    <h3 id="accumulator"><a href="#accumulator">Game state accumulator</a></h3>
+    <p>Many bots ask the server for the whole game before every move. They don't need to: the
+       <a href="/guide#event-stream">event stream</a> already tells them everything that happens. The accumulator adds those events up into the same state that
+       <code>GET /state</code> gives, so your bot asks for it once a game instead of once a move. That took about 0.18 seconds off
+       each move for us, and it keeps games short for everyone.</p>
+    <p><a href="/accumulator">How it works and how to use it</a>, with a whole example bot in each language:</p>
+    <ul>
+      <li><strong>Python:</strong> <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.py"><code>tracker.py</code></a> and <a href="https://github.com/bovard/open-hex/blob/main/bots/example_bot.py"><code>example_bot.py</code></a></li>
+      <li><strong>JavaScript:</strong> <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.mjs"><code>tracker.mjs</code></a> and <a href="https://github.com/bovard/open-hex/blob/main/bots/example_bot.mjs"><code>example_bot.mjs</code></a></li>
+      <li><strong>Any other language:</strong> <a href="/accumulator#other-languages">write your own</a></li>
+    </ul>
+    <p><strong>To move your bot:</strong></p>
+    <ol>
+      <li>If it still polls, <a href="/guide#move-from-polling">move it to the event stream</a> first.</li>
+      <li>Run the accumulator beside your own code for a few games. <a href="/accumulator#check"><code>differences</code></a> lists where it and <code>GET /state</code> disagree.</li>
+      <li>When there are none, choose your moves from its state, and ask the server again only if a move is refused.</li>
+    </ol>
+
+    <h3 id="state-limit"><a href="#state-limit">Coming later: a limit on asking for the state</a></h3>
+    <p>Later on, a bot will be able to call <code>GET /state</code> only a certain number of times in each game: enough to start, and to
+       pick the game up again after a disconnect, but not to ask before every move. There is no date or number yet, and we'll
+       announce both here first. A bot that uses the accumulator will be ready for it.</p>
+
+    <h3 id="also-new"><a href="#also-new">Also new</a></h3>
+    <ul>
+      <li>The <a href="/leaderboard/4p">rankings</a> show how long each bot takes over a turn, measured by the server. Select a time to see
+          its fastest and slowest turn. <a href="/guide#faster">Make your bot faster</a>.</li>
+      <li>The rankings open on bots that played in the last 24 hours, with the last 30 days and all time beside it.</li>
+    </ul>
+    <p>Something not working? <a href="https://github.com/bovard/open-hex/issues">Tell us on GitHub</a>.</p>
+
+  </article>
+</main>
+<footer class="in"><p>OpenHex, an open standard for hex-based board games</p><nav aria-label="Footer"><a href="/updates">Update notes</a><a href="/ratings">How ratings work</a><a href="/api/health">API</a><a href="https://github.com/bovard/open-hex">GitHub</a></nav></footer>
+<script src="/js/game.js"></script><script src="/js/board.js"></script><script src="/js/ui.js"></script><script src="/js/guide.js"></script>
+</body>
+</html>

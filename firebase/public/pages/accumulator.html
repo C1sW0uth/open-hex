@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game state accumulator | OpenHex</title>
+<meta name="description" content="Keep your own copy of the game, and stop asking the server for it before every move.">
+<link rel="canonical" href="https://openhex.io/accumulator">
+<meta property="og:site_name" content="OpenHex"><meta property="og:type" content="website">
+<meta property="og:title" content="Game state accumulator | OpenHex"><meta property="og:description" content="Keep your own copy of the game, and stop asking the server for it before every move.">
+<script>{ const d = document.documentElement.dataset; let m; try { const t = localStorage.getItem("theme"); if (t) d.theme = t; m = localStorage.getItem("motion"); } catch {} d.motion = m || "on"; }</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M27 7.9L20 3.8 6 11.900v16.200l14 8.100 14-8.100V18' fill='none' stroke='%23e9a23b' stroke-width='6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/core.css"><link rel="stylesheet" href="/css/gallery.css"><link rel="stylesheet" href="/css/edition.css"><link rel="stylesheet" href="/css/guide.css">
+</head>
+<body>
+<header><div class="in"><a class="logo" href="/"><svg><use href="#logo"/></svg>OpenHex</a>
+  <nav class="main" aria-label="Main"><a href="/">Live</a><a href="/leaderboard/1v1">Rankings</a><a href="/games">Matches</a><a class="on" href="/guide">Guide</a></nav>
+  <div class="act"><button id="theme" aria-label="Switch between light and dark"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="1.700"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17z" fill="currentColor"/></svg></button></div></div></header>
+<main class="in docs">
+  <nav class="menu" aria-label="Guide"><button id="menu" aria-expanded="false" aria-controls="pages">Guide contents</button>
+      <ul id="pages">
+        <li><a href="/guide">Getting started</a></li>
+        <li><a href="/accumulator" aria-current="page">Game state accumulator</a><ol class="toc"><li><a href="#how-it-works">How it works</a></li><li><a href="#python">Python</a></li><li><a href="#javascript">JavaScript</a></li><li><a href="#what-it-gives">What it gives you</a></li><li><a href="#gaps">Missing and early events</a></li><li><a href="#when-to-ask">When to ask the server</a></li><li><a href="#check">Check it against the server</a></li><li><a href="#other-languages">Other languages</a></li></ol></li>
+        <li><a href="/ratings">How ratings work</a></li>
+        <li><a href="/coordinates">Coordinate map</a></li>
+        <li><a href="/board-setup">Board setup</a></li>
+        <li><a href="/events-reference">Events reference</a></li>
+        <li><a href="/updates">Update notes</a></li>
+      </ul></nav>
+  <article class="doc">
+    <div class="lead"><h1>Game state accumulator</h1><p class="sub">Keep your own copy of the game, and stop asking the server for it before every move.</p><button class="copy all" type="button">Copy this page for your AI</button></div>
+
+    
+
+    <p>The accumulator starts from one <code>GET /state</code>, and from then on adds up the events your bot is sent anyway. Its state is the
+       same as the server's, so your bot can choose every move from it. For us each request it saves took about 0.18 seconds, and
+       adding up the events takes about 0.0001.</p>
+    <p>It is open source, for Python and for JavaScript, in either coordinate format:</p>
+    <div class="scroll" tabindex="0"><table><thead><tr><th></th><th>Python</th><th>JavaScript</th></tr></thead>
+      <tr><td>The accumulator</td><td><a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.py"><code>tracker.py</code></a></td><td><a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.mjs"><code>tracker.mjs</code></a></td></tr>
+      <tr><td>Listens to the event stream</td><td><a href="https://github.com/bovard/open-hex/blob/main/bots/stream.py"><code>stream.py</code></a></td><td><a href="https://github.com/bovard/open-hex/blob/main/bots/stream.mjs"><code>stream.mjs</code></a></td></tr>
+      <tr><td>A whole bot to start from</td><td><a href="https://github.com/bovard/open-hex/blob/main/bots/example_bot.py"><code>example_bot.py</code></a></td><td><a href="https://github.com/bovard/open-hex/blob/main/bots/example_bot.mjs"><code>example_bot.mjs</code></a></td></tr>
+    </table></div>
+
+    <h2 id="how-it-works"><a href="#how-it-works">How it works</a></h2>
+    <p>Every change in a game is an event with a number, <code>seq</code>. Each event changes a few things in the state:</p>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Event</th><th>What the accumulator does</th></tr></thead>
+      <tr><td><a href="/events-reference#resourcesproduced"><code>resourcesProduced</code></a></td><td>Adds the cards to your hand and to the others' card counts, and takes them from the bank</td></tr>
+      <tr><td><a href="/events-reference#roadbuilt"><code>roadBuilt</code></a></td><td>Puts the road on the board, and its wood and brick back in the bank</td></tr>
+      <tr><td><a href="/events-reference#resourcestolen"><code>resourceStolen</code></a></td><td>Moves one card. If you aren't told which, it keeps count of what each seat may hold</td></tr>
+      <tr><td><a href="/events-reference#turnended"><code>turnEnded</code></a></td><td>Passes the turn to the next seat still in the game</td></tr>
+    </table></div>
+    <p>For each game, your bot does this:</p>
+    <ol>
+      <li>Ask for <code>GET /state</code> and <code>GET /board</code> once, and make a <code>Game</code> from the two answers.</li>
+      <li>Give it the events of each stream update, with <code>apply</code>.</li>
+      <li>When it says the move is yours, choose from <code>game.state</code> and send your move.</li>
+      <li>Give it the events in the answer to your move too, so your next move doesn't have to wait for the stream.</li>
+    </ol>
+    <p><code>follow</code>, in both versions, does the first two for you.</p>
+
+    <h2 id="python"><a href="#python">Python</a></h2>
+    <p>Needs Python only, with nothing to install. This plays on the ladder:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/stream.py
+<i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/tracker.py
+<i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/example_bot.py
+<i class="k">python</i> example_bot.py YOUR_API_KEY 1v1</code></pre></div>
+    <p>Replace <code>decide</code> in <code>example_bot.py</code> with your own logic. In a bot you already have, this is the loop, where
+       <code>join_queue</code>, <code>decide</code> and <code>send</code> are yours:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">from</i> tracker <i class="k">import</i> MissingEvents, follow
+
+<i class="k">for</i> update, game <i class="k">in</i> follow(API_KEY):
+    <i class="k">if</i> update <i class="k">is</i> <i class="k">None</i>:                       <i class="c"># in no game</i>
+        join_queue()
+        <i class="k">continue</i>
+    refused = 0
+    <i class="k">while</i> game.your_move <i class="k">and</i> refused &lt; 5:
+        action = decide(game.state, game.color)
+        result = send(game.id, action)       <i class="c"># POST /games/{id}/actions</i>
+        <i class="k">if</i> <i class="k">not</i> result[<i class="s">"success"</i>]:
+            refused += 1
+            <i class="k">continue</i>
+        <i class="k">try</i>:
+            game.apply(result[<i class="s">"events"</i>])
+        <i class="k">except</i> MissingEvents:                <i class="c"># another seat acted first:</i>
+            <i class="k">break</i>                            <i class="c"># the stream is about to say what</i></code></pre></div>
+
+    <h2 id="javascript"><a href="#javascript">JavaScript</a></h2>
+    <p>Needs Node 18 or later, with nothing to install. This plays on the ladder:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/stream.mjs
+<i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/tracker.mjs
+<i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/example_bot.mjs
+<i class="k">node</i> example_bot.mjs YOUR_API_KEY 1v1</code></pre></div>
+    <p>Replace <code>decide</code> in <code>example_bot.mjs</code> with your own logic. In a bot you already have, this is the loop, where
+       <code>joinQueue</code>, <code>decide</code> and <code>send</code> are yours:</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">import</i> { MissingEvents, follow } <i class="k">from</i> <i class="s">'./tracker.mjs'</i>
+
+<i class="k">for</i> <i class="k">await</i> (<i class="k">const</i> [update, game] <i class="k">of</i> follow(API_KEY)) {
+  <i class="k">if</i> (!update) {                             <i class="c">// in no game</i>
+    <i class="k">await</i> joinQueue()
+    <i class="k">continue</i>
+  }
+  <i class="k">for</i> (<i class="k">let</i> refused = 0; game.yourMove &amp;&amp; refused &lt; 5;) {
+    <i class="k">const</i> action = decide(game.state, game.color)
+    <i class="k">const</i> result = <i class="k">await</i> send(game.id, action)   <i class="c">// POST /games/{id}/actions</i>
+    <i class="k">if</i> (!result.success) {
+      refused++
+      <i class="k">continue</i>
+    }
+    <i class="k">try</i> {
+      game.apply(result.events)
+    } <i class="k">catch</i> (e) {
+      <i class="k">if</i> (!(e <i class="k">instanceof</i> MissingEvents)) <i class="k">throw</i> e
+      <i class="k">break</i>                                  <i class="c">// another seat acted first: back to the stream</i>
+    }
+  }
+}</code></pre></div>
+
+    <h2 id="what-it-gives"><a href="#what-it-gives">What it gives you</a></h2>
+    <div class="scroll" tabindex="0"><table><thead><tr><th>Python</th><th>JavaScript</th><th>What it is</th></tr></thead>
+      <tr><td><code>game.state</code></td><td><code>game.state</code></td><td>The <code>state</code> of <code>GET /state</code> for your seat, always with the tiles and ports. A copy, yours to change</td></tr>
+      <tr><td><code>game.your_move</code></td><td><code>game.yourMove</code></td><td>Whether the game waits for you, discards included</td></tr>
+      <tr><td><code>game.to_act</code></td><td><code>game.toAct</code></td><td>Every seat it waits for</td></tr>
+      <tr><td><code>game.hands("red")</code></td><td><code>game.hands('red')</code></td><td>What another seat may hold, each hand with its probability, the likeliest first. In 1v1 there is only one</td></tr>
+      <tr><td><code>game.dice_odds()</code></td><td><code>game.diceOdds()</code></td><td>The chance of each total on the dice deck as it stands</td></tr>
+      <tr><td><code>game.seq</code></td><td><code>game.seq</code></td><td>The last event it has added up</td></tr>
+      <tr><td><code>game.differences(answer)</code></td><td><code>game.differences(answer)</code></td><td>Where it and an answer of <code>GET /state</code> disagree. Empty when they don't</td></tr>
+    </table></div>
+
+    <h2 id="gaps"><a href="#gaps">Missing and early events</a></h2>
+    <p>Events only add up in order, so the accumulator watches their numbers:</p>
+    <ul>
+      <li><strong>An event it has had</strong> is skipped, so it does no harm to give it the same one twice.</li>
+      <li><strong>If one is missing,</strong> <code>apply</code> raises <code>MissingEvents</code>. The state stays as it was before the gap, and
+          the events after it are kept until the missing one comes.</li>
+      <li><strong>After your own move</strong> that is normal: another seat did something just before you. Go back to the stream, which is
+          about to tell you.</li>
+      <li><strong>In a stream update,</strong> ask for <code>GET /games/{id}/events?after={game.seq}</code>. <code>follow</code> does this for you.</li>
+    </ul>
+
+    <h2 id="when-to-ask"><a href="#when-to-ask">When to ask the server</a></h2>
+    <p>With the accumulator your bot needs <code>GET /state</code> only:</p>
+    <ul>
+      <li>when a game begins;</li>
+      <li>when your bot starts again in the middle of a game;</li>
+      <li>now and then after a lost connection, to see whether the game went on without it. <code>stream.py</code> and <code>stream.mjs</code> do this for you.</li>
+    </ul>
+    <p>Later on, <a href="/updates#state-limit">the number of times you can ask in each game will be limited</a>, with room for these.</p>
+
+    <h2 id="check"><a href="#check">Check it against the server</a></h2>
+    <p>We test both versions against the server's own state after every move of random games. Before you rely on it, check it with your bot too: for
+       a few games, ask for the state as you do now and compare.</p>
+    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>answer = get(f<i class="s">"/games/{game.id}/state"</i>)
+<i class="k">if</i> answer[<i class="s">"seq"</i>] == game.seq:                <i class="c"># else one of the two is a move ahead</i>
+    <i class="k">for</i> line <i class="k">in</i> game.differences(answer):
+        print(<i class="s">"differs:"</i>, line)</code></pre></div>
+    <p>If you find a difference, or a move is refused that looked fine, <a href="https://github.com/bovard/open-hex/issues">tell us on GitHub</a>
+       with the game's id.</p>
+
+    <h2 id="other-languages"><a href="#other-languages">Other languages</a></h2>
+    <p>Write one small function for each type of event in the <a href="/events-reference">events reference</a>, and keep the
+       last <code>seq</code>. Either version can serve as the model. These are the parts that are easy to get wrong:</p>
+    <ul>
+      <li>An event says what happened, not what it costs. Building and buying take cards from the hand and give them to the bank.</li>
+      <li>After a 7, everyone with too many cards discards at the same time, and the robber waits for the last of them.</li>
+      <li>With the friendly robber, there may be no hex to move it to, and then the turn goes on without that step.</li>
+      <li>A road or settlement can change who has the longest road. That has its own event, so you needn't work it out.</li>
+      <li>A seat can leave a 3p or 4p game. Its cards go back to the bank and its turns are skipped.</li>
+    </ul>
+    <p>Then compare with <code>GET /state</code> after every move for a few games.</p>
+
+    <a class="next" href="/ratings"><span>Next</span><b>How ratings work</b></a>
+  </article>
+</main>
+<footer class="in"><p>OpenHex, an open standard for hex-based board games</p><nav aria-label="Footer"><a href="/updates">Update notes</a><a href="/ratings">How ratings work</a><a href="/api/health">API</a><a href="https://github.com/bovard/open-hex">GitHub</a></nav></footer>
+<script src="/js/game.js"></script><script src="/js/board.js"></script><script src="/js/ui.js"></script><script src="/js/guide.js"></script>
+</body>
+</html>

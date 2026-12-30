@@ -7,17 +7,24 @@
     game.state                            // what GET /state would say now
     game.yourMove                         // whether the game waits on you
 
-So a bot asks for the state once a game, not once a move. The answer to a move
-has its events, so your next one needn't wait for the stream to tell you:
+So a bot asks for the state once a game, not once a move. With `stream.mjs`
+beside this file, `follow` does that part:
 
-    while (game.yourMove) {
-      const result = ...                  // choose from game.state, POST /actions
-      if (!result.success) break
-      try { game.apply(result.events) } catch (e) {
-        if (!(e instanceof MissingEvents)) throw e
-        break                             // others did something first: the stream is about to say what
+    for await (const [update, game] of follow(apiKey)) {
+      if (!update) ...                    // in no game: POST /queue/join
+      while (game?.yourMove) {
+        const result = ...                // choose from game.state, POST /actions
+        if (!result.success) break
+        try {
+          game.apply(result.events)       // your next move needn't wait for the stream
+        } catch (e) {
+          if (!(e instanceof MissingEvents)) throw e
+          break                           // others did something first: the stream is about to say what
+        }
       }
     }
+
+example_bot.mjs is a whole bot that does this.
 
 `state` is the API's, field by field, in your bot's coordinate format, and
 always has the tiles and ports, which GET /state leaves out after the setup.
@@ -30,7 +37,7 @@ another seat may hold, [{ p: 0.5, cards: { wood: 2, ore: 1 } }, ...]. With two
 players there is one. With more, a robber's catch between two others is hidden,
 and each card it may have been is followed until something rules it out.
 
-The same as tracker.py, and tested on the same games. */
+The same as tracker.py, and tested on the same games. https://openhex.io/accumulator has more. */
 
 export const RESOURCES = ['wood', 'brick', 'sheep', 'wheat', 'ore']
 const COSTS = {
@@ -88,6 +95,7 @@ export class Game {
   #tiles
   #built = new Map()     // vertex -> [color, 1 for a settlement or 2 for a city]
   #roads = new Map()     // edge -> color
+  #ahead = new Map()     // seq -> an event that came before one still missing
   #robberDue = false     // the robber is to be moved, if the friendly robber leaves it a hex
   #dice = []             // balanced dice: how many cards the deck has of each total
   #worlds                // what the seats may hold: each possibility is every seat's five counts in a row, with its probability
@@ -187,15 +195,16 @@ export class Game {
   // --- Events
 
   /** Take in events as the API gives them, `{ seq: 57, event: {...} }`, in order. Those it has had are skipped.
-      Throws MissingEvents, with nothing after the gap taken in, when some are missing. */
+      Throws MissingEvents when some are missing: the state is then as it was before the first of those,
+      and the events after it are kept until it comes. */
   apply(events) {
-    for (const { seq, event } of events) {
-      if (seq <= this.seq) continue
-      if (seq !== this.seq + 1) throw new MissingEvents(`event ${this.seq + 1} is missing: the next one here is ${seq}`)
+    for (const { seq, event } of events) if (seq > this.seq) this.#ahead.set(seq, event)
+    for (let event; (event = this.#ahead.get(this.seq + 1)); this.seq++) {
+      this.#ahead.delete(this.seq + 1)
       this.#settleRobber(event)
       if (Object.hasOwn(this.#on, event.type)) this.#on[event.type](event)
-      this.seq = seq
     }
+    if (this.#ahead.size) throw new MissingEvents(`event ${this.seq + 1} is missing: the next one here is ${Math.min(...this.#ahead.keys())}`)
   }
 
   #on = {
@@ -567,5 +576,42 @@ function compare(path, here, there, out) {
     here.forEach((x, i) => compare(`${path}[${i}]`, x, there[i], out))
   } else if (JSON.stringify(here) !== JSON.stringify(there)) {
     out.push(`${path}: ${JSON.stringify(here)} here, ${JSON.stringify(there)} there`)
+  }
+}
+
+// --- With stream.mjs (Node): the games of a bot, one after the other
+
+/** Each update of `updates` in stream.mjs with the game it brings up to date; [null, null] while the bot is in no game.
+    Give a Game the events of your own moves and it may be ahead of the updates. */
+export async function * follow(apiKey, api = 'https://openhex.io/api', times) {
+  const { updates } = await import('./stream.mjs')
+  const get = async path => {
+    for (const wait of [1, 2, 5, 10, null]) {
+      try {
+        const response = await fetch(api + path, { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(15000) })
+        if (!response.ok) throw new Error(`GET ${path}: HTTP ${response.status}`)
+        return await response.json()
+      } catch (e) {
+        if (wait === null) throw e
+        await new Promise(resolve => setTimeout(resolve, wait * 1000))
+      }
+    }
+  }
+  let game = null
+  for await (const update of updates(apiKey, api, times)) {
+    if (!update) {
+      yield [null, null]
+      continue
+    }
+    const at = `/games/${update.game_id}`
+    if (game?.id !== update.game_id) game = new Game(await get(`${at}/state`), await get(`${at}/board`))
+    try {
+      game.apply(update.events)
+    } catch (e) {
+      if (!(e instanceof MissingEvents)) throw e
+      game.apply((await get(`${at}/events?after=${game.seq}`)).events)
+    }
+    game.over = update.status !== 'active'
+    yield [update, game]
   }
 }

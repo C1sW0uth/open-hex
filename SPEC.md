@@ -425,6 +425,7 @@ Each entry in the `players` array contains both private and public information.
 | `requesting` | ResourceMap | What the creator receives |
 | `accepting` | [string] | Seats that have accepted |
 | `rejected` | [string] | Seats that have rejected |
+| `offeringAny`, `requestingAny` | boolean | `true`: one more card, of any kind, on that side (section 7, Trading). Absent when false |
 | `counterTo` | integer \| null | For a counter-offer, the `tradeId` of the current player's offer it answers; `null` for the current player's own offers |
 
 ### Pending Action
@@ -595,10 +596,12 @@ Every close other than execution produces a `tradeCancelled` event with a `reaso
 
 **Terms** (every `proposeTrade`, counter-offers included):
 
-- `offering` and `requesting` are both non-empty, with positive integer counts (no gifts);
+- `offering` and `requesting` are both non-empty, with positive integer counts (no gifts), except that a side with an any card may name no others;
 - no resource appears on both sides;
 - the creator holds `offering`;
-- the creator has no identical offer standing (same `offering` and `requesting`). A duplicate is refused with an error that names the standing `tradeId`.
+- the creator has no identical offer standing (same `offering`, `requesting` and any card). A duplicate is refused with an error that names the standing `tradeId`.
+
+**Any card.** One side of an offer, not both, may have a card of any kind, alone or beside others: `requestingAny: true` or `offeringAny: true`, exactly one card. For `offeringAny` the creator MUST hold, besides `offering`, another card of a kind it doesn't request. The offer doesn't say which card, so it can be neither accepted nor executed: the other seats reject it or counter it, and the current player answers a counter-offer that has one with a new offer. In every other way it is an offer like any other. This follows colonist.io.
 
 There is no limit on the number of offers per turn. A server that times moves counts the trading between two moves as one action: no trade action, by any seat, restarts a per-move deadline (the ladder's 60 seconds) or clears a timeout strike, so trading cannot keep a turn alive.
 
@@ -612,6 +615,12 @@ Make an offer to every other seat. Only the current player makes offers.
 
 The engine assigns the offer's `tradeId` (unique within the game, sequential from 1) and reports it in the `tradeProposed` event and in `trades`.
 
+An offer of one wood for any card:
+
+```json
+{"type": "proposeTrade", "player": "red", "offering": {"wood": 1}, "requestingAny": true}
+```
+
 **Counter-offer.** Another seat answers one of the current player's standing offers with terms of its own by setting `counterTo` to that offer's `tradeId`:
 
 ```json
@@ -622,7 +631,7 @@ A counter-offer is a new offer with its own `tradeId`, addressed to the current 
 
 #### acceptTrade
 
-Accept one of the current player's offers. The accepting seat must hold the offer's `requesting`. Accepting moves no cards: the current player chooses among the seats that accepted.
+Accept one of the current player's offers. The accepting seat must hold the offer's `requesting`, and the offer must have no any card. Accepting moves no cards: the current player chooses among the seats that accepted.
 
 ```json
 {"type": "acceptTrade", "player": "blue", "tradeId": 1}
@@ -886,6 +895,8 @@ Every offer between players produces one `tradeProposed` event and ends with exa
   "requesting": {"wheat": 1}
 }
 ```
+
+`offeringAny` or `requestingAny`, present only when `true`, adds one card of any kind to that side. `offering` and `requesting` are always present, `{}` for a side with only an any card.
 
 A counter-offer carries `counterTo`, the `tradeId` of the offer it answers:
 

@@ -36,6 +36,8 @@ class Event:
     offering: ResourceMap | None = None
     requesting: ResourceMap | None = None
     counter_to: int | None = None       # tradeProposed: the offer a counter-offer answers
+    offering_any: bool = False          # tradeProposed: and one more card, any kind
+    requesting_any: bool = False
     reason: str | None = None           # tradeCancelled: why the offer closed
     # Monopoly collection per player
     collected: dict[PlayerColor, int] | None = None

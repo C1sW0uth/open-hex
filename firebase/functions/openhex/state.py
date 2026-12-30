@@ -53,6 +53,10 @@ class Trade:
     seat. A counter-offer (`counter_to` set to the id of a standing offer by
     the current player) is made by another seat and is addressed to the
     current player alone, who takes it with confirmTrade.
+
+    `offering_any` and `requesting_any` add one card of any kind to a side.
+    Which card is still to be said, so nobody can take such an offer as it
+    stands: it asks for counter-offers, or new offers, that name every card.
     """
     trade_id: int
     proposer: PlayerColor
@@ -61,6 +65,12 @@ class Trade:
     accepting: list[PlayerColor] = field(default_factory=list)
     rejected: list[PlayerColor] = field(default_factory=list)
     counter_to: int | None = None
+    offering_any: bool = False
+    requesting_any: bool = False
+
+    @property
+    def has_any(self) -> bool:
+        return self.offering_any or self.requesting_any
 
 
 @dataclass

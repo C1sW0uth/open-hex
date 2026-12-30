@@ -204,6 +204,78 @@ class CounterOffers(TradeCase):
         self.assertEqual(s.get_player(RED).hand, {WOOD: 2, BRICK: 4, SHEEP: 2, WHEAT: 3, ORE: 3})
 
 
+class AnyCard(TradeCase):
+    """An offer of, or for, a card of any kind: it asks for offers that name every card."""
+
+    def test_an_any_offer_is_countered_and_the_counter_executes(self):
+        s = main_phase()
+        s, events = self.act(s, RED, "proposeTrade", offering={WOOD: 1}, requesting_any=True)
+        self.assertEqual(events, [{"type": "tradeProposed", "player": "red", "tradeId": 1,
+                                   "offering": {"wood": 1}, "requesting": {}, "requestingAny": True}])
+        s, counter = self.offer(s, BLUE, offering={ORE: 1}, requesting={WOOD: 1}, counter_to=1)
+        s, events = self.act(s, RED, "confirmTrade", trade_id=counter)
+        self.assertEqual([e["type"] for e in events], ["tradeCancelled", "tradeExecuted"])
+        self.assertEqual((s.get_player(RED).hand[ORE], s.get_player(BLUE).hand[ORE]), (4, 2))
+
+    def test_nobody_takes_it_as_it_stands(self):
+        for sides in ({"offering": {WOOD: 1}, "requesting_any": True},
+                      {"offering": {WOOD: 1}, "requesting": {ORE: 1}, "requesting_any": True},
+                      {"offering_any": True, "requesting": {ORE: 1}}):
+            s, _ = self.act(main_phase(), RED, "proposeTrade", **sides)
+            self.assertIn("can't be accepted", self.refused(s, BLUE, "acceptTrade", trade_id=1))
+            self.assertIn("can't be executed", self.refused(s, RED, "confirmTrade", trade_id=1, partner=BLUE))
+
+    def test_a_counter_may_have_one_and_is_not_executed(self):
+        s, first = self.offer(main_phase())
+        s, _ = self.act(s, BLUE, "proposeTrade", counter_to=first, offering={BRICK: 1}, requesting_any=True)
+        self.assertIn("can't be executed", self.refused(s, RED, "confirmTrade", trade_id=2))
+        s, _ = self.act(s, RED, "rejectTrade", trade_id=2)
+        self.assertEqual([t.trade_id for t in s.trades], [first])
+
+    def test_closes_when_every_seat_rejects_it(self):
+        s, _ = self.act(main_phase(), RED, "proposeTrade", offering={WOOD: 1}, requesting_any=True)
+        for c in (BLUE, WHITE, ORANGE):
+            s, events = self.act(s, c, "rejectTrade", trade_id=1)
+        self.assertEqual(events[-1]["reason"], "allRejected")
+        self.assertEqual(s.trades, [])
+
+    def test_terms(self):
+        s = main_phase(hands={RED: {WOOD: 2}, BLUE: {}, WHITE: {}, ORANGE: {}})
+        refused = lambda **k: self.refused(s, RED, "proposeTrade", **k)
+        self.assertIn("Must offer", refused(requesting_any=True))
+        self.assertIn("Must offer", refused(offering_any=True))
+        self.assertIn("Only one side", refused(offering_any=True, requesting_any=True))
+        self.assertIn("no other card", refused(offering_any=True, requesting={WOOD: 1}))
+        self.assertIn("no other card", refused(offering={WOOD: 2}, offering_any=True, requesting={ORE: 1}))
+        self.act(s, RED, "proposeTrade", offering={WOOD: 1}, offering_any=True, requesting={ORE: 1})
+        self.assertIn("The bank needs", self.refused(s, RED, "tradeWithBank", offering={WOOD: 2}, requesting_any=True))
+
+    def test_is_not_the_same_offer_as_one_without(self):
+        s, _ = self.offer(main_phase(), offering={WOOD: 1}, requesting={ORE: 1})
+        s, _ = self.act(s, RED, "proposeTrade", offering={WOOD: 1}, requesting={ORE: 1}, requesting_any=True)
+        self.assertIn("identical", self.refused(s, RED, "proposeTrade", offering={WOOD: 1},
+                                                requesting={ORE: 1}, requesting_any=True))
+
+    def test_round_trips_as_json(self):
+        for sent in ({"offering": {"wood": 1}, "requestingAny": True},
+                     {"offeringAny": True, "requesting": {"ore": 1}, "requestingAny": False}):
+            action = _action_from_json({"type": "proposeTrade", "player": "red", **sent})
+            result = self.engine.execute_action(main_phase(), action)
+            self.assertTrue(result.success, result.error)
+            state = to_json(result.state)
+            self.assertEqual(to_json(from_json(json.loads(json.dumps(state)), GameState)), state)
+            event = to_json(result.events[0])
+            self.assertEqual(to_json(from_json(event, Event)), event)
+        for wrong in ("yes", 1, None, {}):
+            with self.assertRaises(ValueError):
+                _action_from_json({"type": "proposeTrade", "player": "red", "offeringAny": wrong})
+
+    def test_offers_without_one_look_as_they_did(self):
+        s, _ = self.offer(main_phase())
+        self.assertEqual(set(to_json(s)["trades"][0]), {"tradeId", "proposer", "offering", "requesting",
+                                                        "accepting", "rejected", "counterTo"})
+
+
 class Answers(TradeCase):
     def test_any_answer_can_change_while_the_offer_stands(self):
         s, tid = self.offer(main_phase())
@@ -570,6 +642,8 @@ class Contract(unittest.TestCase):
         self.assertIn("counterTo", schema["$defs"]["Trade"]["properties"])
         self.assertIn("counterTo", schema["$defs"]["Action"]["properties"])
         self.assertIn("reason", schema["$defs"]["Event"]["properties"])
+        for kind in ("Trade", "Action", "Event"):
+            self.assertLessEqual({"offeringAny", "requestingAny"}, set(schema["$defs"][kind]["properties"]), kind)
 
 
 class BankTradeTest(TradeCase):

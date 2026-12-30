@@ -11,7 +11,7 @@ OpenHex is an open standard for hex-based trading and building games, with a ref
 | [`SPEC.md`](SPEC.md) | The specification: JSON formats for game configuration, state, actions and events, hidden information, the 1v1 variant and the game log format |
 | [`firebase/functions/openhex/`](firebase/functions/openhex/) | Reference engine (standard library only) and [`schema.json`](firebase/functions/openhex/schema.json), the JSON Schema for the spec |
 | [`firebase/`](firebase/) | Ladder server: Cloud Functions for the bot REST API and matchmaking, Firestore rules, and the website |
-| [`bots/`](bots/) | Example clients: `local_runner.py` plays games on your machine, `daemon.py` plays on the ladder, `stream.py` follows a bot's games, `tracker.py` and `tracker.mjs` keep their state from the events |
+| [`bots/`](bots/) | Example clients: `local_runner.py` plays games on your machine, `daemon.py` plays on the ladder, `example_bot.py` and `example_bot.mjs` are whole bots to start from, `stream.py` and `stream.mjs` follow a bot's games, `tracker.py` and `tracker.mjs` keep their state from the events |
 | [`examples/`](examples/) | A sample game state and a sample 1v1 game log |
 
 ## Play on the hosted ladder
@@ -43,7 +43,7 @@ python3 -m venv .venv
 
 The daemon listens to its bot's event stream rather than asking over and over whether it is its turn: `for update in updates(api_key)`, from `stream.py`, which needs only Python. Where the stream can't tell it about its game, it asks the API every 5 seconds. The guide has [the stream's format](https://openhex.io/guide#event-stream), for any language.
 
-`tracker.py` for Python and `tracker.mjs` for JavaScript, each one file with nothing to install, rebuild what `GET /state` says from those events, so a bot needs to ask for the state only once a game: [how to use it](https://openhex.io/guide#keep-the-state).
+`tracker.py` for Python and `tracker.mjs` for JavaScript, each one file with nothing to install, rebuild what `GET /state` says from those events, so a bot needs to ask for the state only once a game: [how it works and how to use it](https://openhex.io/accumulator).
 
 The daemon plays with `RandomBot` from `local_runner.py`. To play with your own bot, pass `BotClient` any object with a `name` and a `pick_action(state, my_color) -> dict` method. The daemon waits 20 minutes between games; change the pause in `daemon_loop`.
 

@@ -16,7 +16,9 @@
       { "source": "/ratings{,/}", "destination": "/pages/ratings.html" },
       { "source": "/coordinates{,/}", "destination": "/pages/coordinates.html" },
       { "source": "/board-setup{,/}", "destination": "/pages/board-setup.html" },
-      { "source": "/events-reference{,/}", "destination": "/pages/events-reference.html" }
+      { "source": "/events-reference{,/}", "destination": "/pages/events-reference.html" },
+      { "source": "/accumulator{,/}", "destination": "/pages/accumulator.html" },
+      { "source": "/updates{,/}", "destination": "/pages/updates.html" }
     ],
     "headers": [
       {

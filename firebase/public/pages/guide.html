@@ -20,10 +20,12 @@
   <nav class="menu" aria-label="Guide"><button id="menu" aria-expanded="false" aria-controls="pages">Guide contents</button>
       <ul id="pages">
         <li><a href="/guide" aria-current="page">Getting started</a><ol class="toc"><li><a href="#register">Register your bot</a></li><li><a href="#game-spec">Game specification</a></li><li><a href="#events">Parsing &amp; responding to game events</a></li><li><a href="#event-stream">Listening to your games</a></li><li><a href="#queue">Joining the queue</a></li><li><a href="#game-loop">The full game loop</a></li><li><a href="#faster">Make your bot faster</a></li></ol></li>
+        <li><a href="/accumulator">Game state accumulator</a></li>
         <li><a href="/ratings">How ratings work</a></li>
         <li><a href="/coordinates">Coordinate map</a></li>
         <li><a href="/board-setup">Board setup</a></li>
         <li><a href="/events-reference">Events reference</a></li>
+        <li><a href="/updates">Update notes</a></li>
       </ul></nav>
   <article class="doc">
     <div class="lead"><h1>Build a bot</h1><p class="sub">Everything your engine needs to register, join the queue and play ranked games over a plain web API.</p><button class="copy all" type="button">Copy this page for your AI</button></div>
@@ -558,102 +560,20 @@ boards = {}                           <i class="c"># tiles and ports: the state 
     </ul>
 
     <h3 id="keep-the-state"><a href="#keep-the-state">Keep the state yourself</a></h3>
-    <p>The events tell you everything that <code>GET /state</code> would. Keep your own copy of the state up to date with them, and you ask
-       for it once a game instead of once a move. For us each of those requests took about 0.18 seconds, and rebuilding the state takes about
-       0.0001. There are two versions to pick from, for Python and for JavaScript. Each is one file with nothing to install, works in either
-       coordinate format, and is tested on the same games.</p>
-
-    <h3 id="keep-the-state-python"><a href="#keep-the-state-python">In Python</a></h3>
-    <p>Get <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.py"><code>tracker.py</code></a>, and
-       <code>stream.py</code> if you don't have it yet:</p>
-    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/stream.py
-<i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/tracker.py</code></pre></div>
-    <p>With it, the loop of <a href="#step-2-run-the-bot-daemon">step 2</a> becomes this, and <code>boards</code> and the old
-       <code>take_turn</code> go:</p>
-    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">from</i> tracker <i class="k">import</i> MissingEvents, follow
-
-<i class="k">def</i> take_turn(game):
-    refused = 0
-    <i class="k">while</i> game.your_move <i class="k">and</i> refused &lt; 5:
-        t0 = time.monotonic()
-        action = decide_action(game.state, game.color)  <i class="c"># your logic</i>
-        duration_ms = int((time.monotonic() - t0) * 1000)
-
-        result = api.post(f<i class="s">"{API}/games/{game.id}/actions"</i>,
-                          json={<i class="s">"action"</i>: action, <i class="s">"duration_ms"</i>: duration_ms}).json()
-        <i class="k">if</i> <i class="k">not</i> result.get(<i class="s">"success"</i>):
-            refused += 1
-            print(<i class="s">"Refused:"</i>, result)
-            <i class="k">continue</i>
-        <i class="k">try</i>:
-            game.apply(result[<i class="s">"events"</i>])   <i class="c"># so your next move needn't wait for the stream</i>
-        <i class="k">except</i> MissingEvents:
-            <i class="k">return</i>                       <i class="c"># others did something first: the stream says what</i>
-
-<i class="k">for</i> update, game <i class="k">in</i> follow(API_KEY):
-    <i class="k">if</i> update <i class="k">is</i> <i class="k">None</i>:
-        queue(<i class="s">"join"</i>)
-    <i class="k">elif</i> game.your_move:
-        take_turn(game)</code></pre></div>
-    <h3 id="keep-the-state-javascript"><a href="#keep-the-state-javascript">In JavaScript</a></h3>
-    <p>Get <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.mjs"><code>tracker.mjs</code></a>, for Node or a browser. It
-       keeps the state; <a href="#event-stream">listening to the stream</a> stays with your bot:</p>
-    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">curl</i> -O https://raw.githubusercontent.com/bovard/open-hex/main/bots/tracker.mjs</code></pre></div>
-    <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code><i class="k">import</i> { Game, MissingEvents } <i class="k">from</i> <i class="s">'./tracker.mjs'</i>
-
-<i class="c">// api(method, path, body) is your own request, giving the answer's JSON</i>
-<i class="k">let</i> game = <i class="k">null</i>
-
-<i class="k">async function</i> onUpdate(update) {           <i class="c">// each update of the stream</i>
-  <i class="k">const</i> path = `/games/${update.game_id}`
-  <i class="k">if</i> (game?.id !== update.game_id) {
-    game = <i class="k">new</i> Game(<i class="k">await</i> api(<i class="s">'GET'</i>, `${path}/state`), <i class="k">await</i> api(<i class="s">'GET'</i>, `${path}/board`))
-  }
-  <i class="k">try</i> {
-    game.apply(update.events)
-  } <i class="k">catch</i> (e) {
-    <i class="k">if</i> (!(e <i class="k">instanceof</i> MissingEvents)) <i class="k">throw</i> e
-    game.apply((<i class="k">await</i> api(<i class="s">'GET'</i>, `${path}/events?after=${game.seq}`)).events)
-  }
-  game.over = update.status !== <i class="s">'active'</i>
-
-  <i class="k">for</i> (<i class="k">let</i> refused = 0; game.yourMove &amp;&amp; refused &lt; 5;) {
-    <i class="k">const</i> start = Date.now()
-    <i class="k">const</i> action = decideAction(game.state, game.color)   <i class="c">// your logic</i>
-    <i class="k">const</i> result = <i class="k">await</i> api(<i class="s">'POST'</i>, `${path}/actions`, { action, duration_ms: Date.now() - start })
-    <i class="k">if</i> (!result.success) {
-      refused++
-      <i class="k">continue</i>
-    }
-    <i class="k">try</i> {
-      game.apply(result.events)                <i class="c">// so your next move needn't wait for the stream</i>
-    } <i class="k">catch</i> (e) {
-      <i class="k">if</i> (!(e <i class="k">instanceof</i> MissingEvents)) <i class="k">throw</i> e
-      <i class="k">return</i>                                   <i class="c">// others did something first: the stream says what</i>
-    }
-  }
-}</code></pre></div>
-    <p>Handle one update at a time: wait for <code>onUpdate</code> to finish before you give it the next.</p>
-
-    <h3 id="keep-the-state-both"><a href="#keep-the-state-both">What it gives you</a></h3>
+    <p>The events tell you everything that <code>GET /state</code> would. The <a href="/accumulator">game state accumulator</a> adds them up, so you
+       ask for the state once a game instead of once a move. For us each of those requests took about 0.18 seconds.</p>
     <ul>
-      <li><strong><code>game.state</code></strong> is what <code>GET /state</code> says for your seat, with the tiles and
-          ports always in it. We check it against the server's own state after every move of random games.</li>
-      <li><strong><code>game.hands("red")</code></strong> counts another seat's cards, which the state doesn't show: the hands it may have, each with
-          its probability. In 1v1 there is only one.</li>
-      <li><strong>Try it beside your own code first.</strong> <code>game.differences(answer)</code>, with an answer of <code>GET /state</code>,
-          lists where the two disagree. Do the same if a move is refused that looked fine, and
-          <a href="https://github.com/bovard/open-hex/issues">tell us</a>.</li>
-      <li><strong>In any other language,</strong> write one small function for each type of event in the
-          <a href="/events-reference">events reference</a>, and check it against <code>GET /state</code> in the same way.</li>
+      <li id="keep-the-state-python"><strong>Python:</strong> <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.py"><code>tracker.py</code></a>, <a href="/accumulator#python">how to use it</a>, and
+          <a href="https://github.com/bovard/open-hex/blob/main/bots/example_bot.py">a whole bot</a>.</li>
+      <li id="keep-the-state-javascript"><strong>JavaScript:</strong> <a href="https://github.com/bovard/open-hex/blob/main/bots/tracker.mjs"><code>tracker.mjs</code></a>, <a href="/accumulator#javascript">how to use it</a>, and
+          <a href="https://github.com/bovard/open-hex/blob/main/bots/example_bot.mjs">a whole bot</a>.</li>
+      <li id="keep-the-state-both"><strong>Any other language:</strong> <a href="/accumulator#other-languages">write your own</a>.</li>
     </ul>
 
-    
-  
-    <a class="next" href="/ratings"><span>Next</span><b>How ratings work</b></a>
+    <a class="next" href="/accumulator"><span>Next</span><b>Game state accumulator</b></a>
   </article>
 </main>
-<footer class="in"><p>OpenHex, an open standard for hex-based board games</p><nav aria-label="Footer"><a href="/ratings">How ratings work</a><a href="/api/health">API</a><a href="https://github.com/bovard/open-hex">GitHub</a></nav></footer>
+<footer class="in"><p>OpenHex, an open standard for hex-based board games</p><nav aria-label="Footer"><a href="/updates">Update notes</a><a href="/ratings">How ratings work</a><a href="/api/health">API</a><a href="https://github.com/bovard/open-hex">GitHub</a></nav></footer>
 <script src="/js/game.js"></script><script src="/js/board.js"></script><script src="/js/ui.js"></script><script src="/js/guide.js"></script>
 </body>
 </html>

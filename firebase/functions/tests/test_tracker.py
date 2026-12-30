@@ -247,6 +247,8 @@ class TrackerTest(unittest.TestCase):
         with self.assertRaises(tracker.MissingEvents):
             g.apply(events[:5] + events[6:])
         self.assertEqual(g.seq, 4)
+        g.apply(events[5:6])   # the others were kept
+        self.assertEqual(g.seq, events[-1]["seq"])
         g.apply(events)
         g.apply(events[3:9])
         self.assertEqual(g.differences(answer(steps[-1][0], color, "coordinates", steps[-1][1])), [])
@@ -261,6 +263,11 @@ class TrackerTest(unittest.TestCase):
         g.state["bank"]["ore"] = 0
         g.state["board"]["tiles"].clear()
         self.assertEqual(g.differences(first), [])
+
+    @unittest.skipUnless(NODE, "Node is not installed")
+    def test_the_javascript_stream(self):
+        ran = subprocess.run(["node", "--test", "--test-timeout=20000", os.path.join(FUNCTIONS, "tests", "stream_check.mjs")], text=True, capture_output=True)
+        self.assertEqual(ran.returncode, 0, ran.stdout[-3000:])
 
     def test_following_a_bots_games(self):
         """follow() with a stream that skips events, a network that fails, and a bot that applies its own moves."""

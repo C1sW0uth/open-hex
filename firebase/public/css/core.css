@@ -25,6 +25,7 @@ h1,h2,h3{font-family:var(--display);line-height:1.05;text-wrap:balance}
 .land-ore{--f:#a8b1bb;--s:#747d88;--k:#68717c;--l:#eaeef0}
 .land-desert{--f:#eddcb2;--s:#b9a473;--k:#c4ab76;--l:#fff3d2}
 .land-back{--f:#857a6e;--s:#5d544b;--k:#5d544b;--l:#b3a798}
+.land-any{--f:#4f6d8f;--s:#35506e;--k:#35506e;--l:#e8f1fb}
 .land-dev{--f:#5f5c94;--s:#403d6b;--k:#403d6b;--l:#ffe9b8}
 
 #board{position:relative;aspect-ratio:584/536;container-type:inline-size}

@@ -438,24 +438,31 @@ class OpenHexEngine:
     def _validate_offer_terms(self, s: GameState, a: Action) -> str | None:
         """Terms shared by offers and counter-offers: both sides non-empty
         (no gifts), positive whole counts, no resource on both sides, the
-        creator holds what it offers and has no identical offer standing."""
-        if not a.offering or not a.requesting:
+        creator holds what it offers and has no identical offer standing. One
+        side may have a card of any kind (`offering_any`, `requesting_any`),
+        alone or beside others."""
+        offering, requesting = a.offering or {}, a.requesting or {}
+        if not (offering or a.offering_any) or not (requesting or a.requesting_any):
             return "Must offer and request resources"
-        for side, rm in (("offering", a.offering), ("requesting", a.requesting)):
+        if a.offering_any and a.requesting_any:
+            return "Only one side of an offer can have an any card"
+        for side, rm in (("offering", offering), ("requesting", requesting)):
             for r, n in rm.items():
                 if not isinstance(r, Resource):
                     return f"Invalid resource in {side}: {r!r}"
                 if isinstance(n, bool) or not isinstance(n, int) or n < 1:
                     return f"Counts in {side} must be positive integers"
-        both = sorted(r.value for r in set(a.offering) & set(a.requesting))
+        both = sorted(r.value for r in set(offering) & set(requesting))
         if both:
             return f"Cannot trade a resource for itself: {', '.join(both)}"
         player = s.get_player(a.player)
-        if not has_resources(player.hand, a.offering):
+        if not has_resources(player.hand, offering):
             return "Insufficient resources to offer"
+        if a.offering_any and not any(n > offering.get(r, 0) for r, n in player.hand.items() if r not in requesting):
+            return "Insufficient resources to offer: no other card for offeringAny"
         for t in s.trades:
-            if (t.proposer == a.player and t.offering == a.offering
-                    and t.requesting == a.requesting):
+            if (t.proposer == a.player and t.offering == offering and t.requesting == requesting
+                    and (t.offering_any, t.requesting_any) == (a.offering_any, a.requesting_any)):
                 return f"An identical offer is already standing (tradeId {t.trade_id})"
         return None
 
@@ -505,6 +512,8 @@ class OpenHexEngine:
             return err
         if trade.counter_to is not None:
             return "Take a counter-offer with confirmTrade"
+        if trade.has_any:
+            return "An offer with an any card can't be accepted: counter it (counterTo), naming every card"
         if a.player in trade.accepting:
             return "Already accepted"
         player = s.get_player(a.player)
@@ -540,6 +549,8 @@ class OpenHexEngine:
         trade = self._find_trade(s, a.trade_id)
         if trade is None:
             return "Trade not found"
+        if trade.has_any:
+            return "An offer with an any card can't be executed: make an offer naming every card"
         if trade.counter_to is None:
             if a.player != trade.proposer:
                 return "Only proposer can confirm"
@@ -576,6 +587,8 @@ class OpenHexEngine:
         err = self._require_main_phase(s, a)
         if err:
             return err
+        if a.offering_any or a.requesting_any:
+            return "The bank needs every card named: any cards are for proposeTrade"
         if not a.offering or not a.requesting:
             return "Must offer and request resources"
         # A negative count would take cards instead of giving them, and a
@@ -1039,9 +1052,11 @@ class OpenHexEngine:
         trade = Trade(
             trade_id=s.next_trade_id,
             proposer=a.player,
-            offering=dict(a.offering),
-            requesting=dict(a.requesting),
+            offering=dict(a.offering or {}),
+            requesting=dict(a.requesting or {}),
             counter_to=a.counter_to,
+            offering_any=a.offering_any,
+            requesting_any=a.requesting_any,
         )
         s.trades.append(trade)
         s.next_trade_id += 1
@@ -1049,7 +1064,8 @@ class OpenHexEngine:
         events.append(Event(type="tradeProposed", player=a.player,
                             trade_id=trade.trade_id,
                             offering=trade.offering, requesting=trade.requesting,
-                            counter_to=trade.counter_to))
+                            counter_to=trade.counter_to,
+                            offering_any=trade.offering_any, requesting_any=trade.requesting_any))
 
     def _exec_accept_trade(self, s: GameState, a: Action, events: list[Event]):
         trade = self._find_trade(s, a.trade_id)

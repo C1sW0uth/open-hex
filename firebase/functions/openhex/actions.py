@@ -29,6 +29,8 @@ class Action:
     offering: ResourceMap | None = None
     requesting: ResourceMap | None = None
     counter_to: int | None = None                    # proposeTrade: the offer being countered
+    offering_any: bool = False                       # proposeTrade: and one more card, any kind
+    requesting_any: bool = False
 
     def edge(self) -> Edge | None:
         """The edge `vertices` names, None if no edge can join the two."""

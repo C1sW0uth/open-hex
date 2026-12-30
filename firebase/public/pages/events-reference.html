@@ -238,6 +238,9 @@
 }</code></pre></div>
     <p>A counter-offer from another seat carries <code>counterTo</code>, the offer it answers. It is addressed to
        the current player only and executes as written.</p>
+    <p><code>offeringAny</code> or <code>requestingAny</code>, there only when <code>true</code>, adds one card of any kind to that
+       side, which may otherwise be <code>{}</code>. Nobody can accept or execute such an offer: it is answered with
+       offers that <a href="/guide#any-card">name every card</a>.</p>
     <div class="code"><button class="copy" type="button">Copy</button><pre tabindex="0"><code>{
   <i class="s">"type"</i>: <i class="s">"tradeProposed"</i>,
   <i class="s">"player"</i>: <i class="s">"white"</i>,
@@ -358,7 +361,7 @@
       <tr><td><code>nothingToSteal</code></td><td>player, target</td><td>After robber</td></tr>
       <tr><td><code>resourcesDiscarded</code></td><td>player, resources</td><td>After 7</td></tr>
       <tr><td><code>bankTradeExecuted</code></td><td>player, offering, requesting</td><td>Main</td></tr>
-      <tr><td><code>tradeProposed</code></td><td>player, tradeId, offering, requesting, counterTo</td><td>Main</td></tr>
+      <tr><td><code>tradeProposed</code></td><td>player, tradeId, offering, requesting, counterTo, offeringAny, requestingAny</td><td>Main</td></tr>
       <tr><td><code>tradeAccepted</code></td><td>player, tradeId</td><td>Main</td></tr>
       <tr><td><code>tradeRejected</code></td><td>player, tradeId</td><td>Main</td></tr>
       <tr><td><code>tradeAnswerWithdrawn</code></td><td>player, tradeId</td><td>Main</td></tr>

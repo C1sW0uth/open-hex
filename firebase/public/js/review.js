@@ -8,7 +8,7 @@ const DID = {
 const CHOICE = { start: "Place a settlement", startRoad: "Place a road", robber: "Move the robber", settlement: "Build a settlement", city: "Upgrade to a city", road: "Build a road", dev: "Buy a development card", knight: "Play a knight", roadBuilding: "Play road building", yearOfPlenty: "Play year of plenty", monopoly: "Play monopoly", bank: "Trade with the bank" };
 const pct = (v) => (v > 0 && v < .01 ? "<1%" : v < 1 && v > .99 ? ">99%" : `${Math.round(v * 100)}%`);
 const fan = (res, big = "") => `<span class="fan ${big}">${list(res).map((r) => `<span class="rc land-${r}">${icon(r)}</span>`).join("")}</span>`;
-const spoken = (res) => Object.entries(res || {}).filter(([, n]) => n).map(([r, n]) => `${n} ${r}`).join(", ") || "nothing";
+const spoken = (res) => Object.entries(res || {}).filter(([, n]) => n).map(([r, n]) => `${n} ${r === "any" ? "any card" : r}`).join(", ") || "nothing";
 
 const Review = {
   on: false, k: 0, view: null, steps: [], odds: null, tab: "move", span: "turn", run: 0, playing: false,

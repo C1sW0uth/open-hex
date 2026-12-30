@@ -276,6 +276,8 @@
         "proposer": { "$ref": "#/$defs/PlayerColor" },
         "offering": { "$ref": "#/$defs/ResourceMap" },
         "requesting": { "$ref": "#/$defs/ResourceMap" },
+        "offeringAny": { "type": "boolean", "description": "One more card, of any kind, on the offering side of an offer." },
+        "requestingAny": { "type": "boolean", "description": "One more card, of any kind, on the requesting side of an offer." },
         "accepting": {
           "type": "array",
           "items": { "$ref": "#/$defs/PlayerColor" },
@@ -488,6 +490,8 @@
         "tradeId": { "type": "integer" },
         "offering": { "$ref": "#/$defs/ResourceMap" },
         "requesting": { "$ref": "#/$defs/ResourceMap" },
+        "offeringAny": { "type": "boolean", "description": "One more card, of any kind, on the offering side of an offer." },
+        "requestingAny": { "type": "boolean", "description": "One more card, of any kind, on the requesting side of an offer." },
         "counterTo": {
           "type": "integer",
           "description": "proposeTrade by a seat other than the current player: the id of the current player's offer this counter-offer answers."
@@ -566,6 +570,8 @@
         "tradeId": { "type": "integer" },
         "offering": { "$ref": "#/$defs/ResourceMap" },
         "requesting": { "$ref": "#/$defs/ResourceMap" },
+        "offeringAny": { "type": "boolean", "description": "One more card, of any kind, on the offering side of an offer." },
+        "requestingAny": { "type": "boolean", "description": "One more card, of any kind, on the requesting side of an offer." },
         "counterTo": {
           "type": "integer",
           "description": "tradeProposed for a counter-offer: the id of the offer it answers."

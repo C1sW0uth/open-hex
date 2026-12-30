@@ -12,9 +12,10 @@ const ICON = {
 const ui = (n) => `<svg class="ui" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 const DEV = { knight: "Knight", victoryPoint: "Victory point", roadBuilding: "Road building", yearOfPlenty: "Year of plenty", monopoly: "Monopoly" };
 const small = (r) => `<span class="rc sm land-${r}">${icon(r)}</span>`;
-const cards = (res) => Object.entries(res || {}).filter(([r, n]) => RES.includes(r) && n > 0)
+const isCard = (r) => RES.includes(r) || r === "any"; // "any": a card of any kind, in an offer
+const cards = (res) => Object.entries(res || {}).filter(([r, n]) => isCard(r) && n > 0)
   .map(([r, n]) => `${n > 1 ? `<b>${Number(n)}</b> ` : ""}${small(r)}`).join(" ");
-const list = (res) => Object.entries(res || {}).flatMap(([r, n]) => (RES.includes(r) ? Array(n).fill(r) : []));
+const list = (res) => Object.entries(res || {}).flatMap(([r, n]) => (isCard(r) ? Array(n).fill(r) : []));
 
 const SAY = {
   diceRolled: (e) => `rolled <b>${Number(e.die1) + Number(e.die2)}</b>`,

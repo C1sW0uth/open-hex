@@ -470,6 +470,19 @@ def _pending_from_json(d: dict | None) -> PendingAction | None:
     )
 
 
+# "And one more card, any kind", on either side of an offer: apart from the
+# cards themselves, so that a map of cards never holds a key that isn't one
+def _any_to_json(o: Trade | Action | Event) -> dict:
+    return {k: True for k, on in (("offeringAny", o.offering_any), ("requestingAny", o.requesting_any)) if on}
+
+
+def _any_from_json(d: dict) -> dict[str, bool]:
+    for k in ("offeringAny", "requestingAny"):
+        if not isinstance(d.get(k, False), bool):
+            raise ValueError(f"{k} must be true or false")
+    return {"offering_any": d.get("offeringAny", False), "requesting_any": d.get("requestingAny", False)}
+
+
 def _trade_to_json(t: Trade) -> dict:
     return {
         "tradeId": t.trade_id,
@@ -479,6 +492,7 @@ def _trade_to_json(t: Trade) -> dict:
         "accepting": [c.value for c in t.accepting],
         "rejected": [c.value for c in t.rejected],
         "counterTo": t.counter_to,
+        **_any_to_json(t),
     }
 
 
@@ -491,6 +505,7 @@ def _trade_from_json(d: dict) -> Trade:
         accepting=[PlayerColor(c) for c in d.get("accepting", [])],
         rejected=[PlayerColor(c) for c in d.get("rejected", [])],
         counter_to=d.get("counterTo"),
+        **_any_from_json(d),
     )
 
 
@@ -625,6 +640,7 @@ def _action_to_json(a: Action) -> dict:
         d["requesting"] = _resource_map_to_json(a.requesting)
     if a.counter_to is not None:
         d["counterTo"] = a.counter_to
+    d.update(_any_to_json(a))
     return d
 
 
@@ -665,6 +681,7 @@ def _action_from_json(d: dict) -> Action:
         offering=_resource_map_from_json(d["offering"]) if d.get("offering") else None,
         requesting=_resource_map_from_json(d["requesting"]) if d.get("requesting") else None,
         counter_to=d.get("counterTo"),
+        **_any_from_json(d),
     )
 
 
@@ -702,10 +719,12 @@ def _event_to_json(e: Event) -> dict:
         d["partner"] = e.partner.value
     if e.trade_id is not None:
         d["tradeId"] = e.trade_id
-    if e.offering:
-        d["offering"] = _resource_map_to_json(e.offering)
-    if e.requesting:
-        d["requesting"] = _resource_map_to_json(e.requesting)
+    # An offer always has both sides, also when one is only "any card"
+    if e.offering or e.type == "tradeProposed":
+        d["offering"] = _resource_map_to_json(e.offering or {})
+    if e.requesting or e.type == "tradeProposed":
+        d["requesting"] = _resource_map_to_json(e.requesting or {})
+    d.update(_any_to_json(e))
     if e.counter_to is not None:
         d["counterTo"] = e.counter_to
     if e.reason:
@@ -766,6 +785,7 @@ def _event_from_json(d: dict) -> Event:
         offering=_resource_map_from_json(d["offering"]) if d.get("offering") else None,
         requesting=_resource_map_from_json(d["requesting"]) if d.get("requesting") else None,
         counter_to=d.get("counterTo"),
+        **_any_from_json(d),
         reason=d.get("reason"),
         collected=collected,
         resource_list=resource_list,

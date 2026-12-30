@@ -167,12 +167,15 @@ function asSeen(e, c) {
   return e;
 }
 
+// One side of an offer. A card of any kind is told apart from the cards named
+const sideOf = (e, side) => (e[`${side}Any`] ? { ...e[side], any: 1 } : e[side] || {});
+
 /* Every offer made in a stretch of moves, with the answers it got. last: the move that last changed it. shut: it no longer stands */
 function offersOf(events, from, to) {
   const out = [], by = new Map();
   for (let i = from; i <= to; i++) {
     const e = events[i], o = by.get(e.tradeId);
-    if (e.type === "tradeProposed") { const x = { i, last: i, id: e.tradeId, by: e.player, give: e.offering, want: e.requesting, counter: e.counterTo ?? null, said: {}, deal: null, shut: false }; by.set(e.tradeId, x); out.push(x); }
+    if (e.type === "tradeProposed") { const x = { i, last: i, id: e.tradeId, by: e.player, give: sideOf(e, "offering"), want: sideOf(e, "requesting"), counter: e.counterTo ?? null, said: {}, deal: null, shut: false }; by.set(e.tradeId, x); out.push(x); }
     else if (o && (e.type === "tradeAccepted" || e.type === "tradeRejected")) { o.said[e.player] = e.type === "tradeAccepted"; o.last = i; }
     else if (o && e.type === "tradeAnswerWithdrawn") { delete o.said[e.player]; o.last = i; }
     else if (o && e.type === "tradeExecuted") { o.deal = e.partner; o.shut = true; }
@@ -187,7 +190,7 @@ function talkFrom(events, i) { while (i > 0 && TALK.test(events[i - 1].type)) i-
 function folded(offers) {
   const by = new Map();
   for (const o of offers) {
-    const k = JSON.stringify([o.by, o.counter != null, RES.map((r) => [o.give[r] || 0, o.want[r] || 0])]), was = by.get(k);
+    const k = JSON.stringify([o.by, o.counter != null, [...RES, "any"].map((r) => [o.give[r] || 0, o.want[r] || 0])]), was = by.get(k);
     by.delete(k); // the latest offer comes last
     by.set(k, { ...o, n: (was?.n || 0) + 1 });
   }

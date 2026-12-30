@@ -32,6 +32,10 @@ class GameConfig:
     max_settlements: int = 5
     max_cities: int = 4
     max_roads: int = 15
+    # Offers a player may make, like a chess clock: so many for the game, and
+    # some more at the start of each of its turns. None: as many as it likes
+    offer_bank: int | None = None
+    offer_increment: int = 1
 
 
 @dataclass
@@ -165,7 +169,7 @@ class GameState:
         """Create a new game ready for setup phase."""
         bank: ResourceMap = {r: 19 for r in Resource}
         dev_deck = dict(STANDARD_DEV_DECK)
-        players = [PlayerState(color=c) for c in turn_order]
+        players = [PlayerState(color=c, offers_left=config.offer_bank) for c in turn_order]
 
         state = GameState(
             config=config,

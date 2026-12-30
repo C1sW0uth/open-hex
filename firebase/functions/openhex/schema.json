@@ -217,6 +217,15 @@
         "maxRoads": {
           "type": "integer",
           "default": 15
+        },
+        "offerBank": {
+          "type": "integer",
+          "description": "Offers each player starts the game with, counter-offers included. Absent: no limit."
+        },
+        "offerIncrement": {
+          "type": "integer",
+          "default": 1,
+          "description": "Offers a player gets at the start of each of its turns. Only with offerBank."
         }
       },
       "required": ["victoryPoints", "numPlayers"],
@@ -306,7 +315,8 @@
         "devCardsBoughtThisTurn": { "$ref": "#/$defs/DevCardMap" },
         "playedDevCards": { "$ref": "#/$defs/DevCardMap" },
         "knightsPlayed": { "type": "integer", "default": 0 },
-        "longestRoadLength": { "type": "integer", "default": 0 }
+        "longestRoadLength": { "type": "integer", "default": 0 },
+        "offersLeft": { "type": "integer", "description": "Offers it may still make. Absent: no limit." }
       },
       "required": ["color"],
       "additionalProperties": false
@@ -324,7 +334,8 @@
         "devCardsBoughtThisTurn": { "type": "object", "const": {} },
         "playedDevCards": { "$ref": "#/$defs/DevCardMap" },
         "knightsPlayed": { "type": "integer" },
-        "longestRoadLength": { "type": "integer" }
+        "longestRoadLength": { "type": "integer" },
+        "offersLeft": { "type": "integer", "description": "Offers it may still make. Absent: no limit." }
       },
       "required": ["color"],
       "additionalProperties": false

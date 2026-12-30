@@ -122,12 +122,18 @@
           rejected it, or when the current player does anything else (executes another offer, builds, buys or
           plays a card, trades with the bank, ends the turn).</li>
     </ol>
-    <p id="any-card"><strong>Any card.</strong> One side of an offer or counter-offer may have a card of any kind, alone or beside
+    <p id="any-card"><strong>Any card,</strong> from <strong>January 1, 2027, 20:00 UTC</strong>. One side of an offer or counter-offer may have a card of any kind, alone or beside
        others: add <code>requestingAny: true</code> (&ldquo;1 wood for anything&rdquo;) or <code>offeringAny: true</code>
        (&ldquo;anything for 1 ore&rdquo;, if you hold another card that isn't ore). As the card isn't named yet, nobody can accept or execute such an offer. Answer it with
        <code>rejectTrade</code>, or a counter-offer that names every card, which the current player can take at once;
        the current player answers a counter-offer that has one with a new offer. The named cards stay in <code>offering</code> and <code>requesting</code>, so a side with only
        an any card is <code>{}</code>: check the two flags before you take that for a gift.</p>
+    <p id="offer-limit"><strong>How many offers.</strong> In games that begin from <strong>January 1, 2027, 20:00 UTC</strong>, offers work like a
+       chess clock: you start with <strong>30</strong> and get <strong>1 more at the start of each of your turns</strong>.
+       Those you don't use are kept, so you can save them for one big turn. Counter-offers count; accepting, rejecting, confirming, cancelling and
+       bank trades don't, and neither do refused offers. Your player in the state has <code>offersLeft</code>, and you can see
+       everyone else's. With none left <code>proposeTrade</code> is refused and the game goes on as usual, so make your best offers first.
+       An <a href="#any-card">any card</a> offer is one offer.</p>
     <p>Answering is optional: offers never set <code>pendingAction</code> and never hold up the game. The state's
        <code>trades</code> array lists the standing offers and every seat's answer, and the
        <a href="#event-stream">event stream</a> tells you of each offer as it is made. Both sides of an offer must be non-empty and no resource may be on both sides.

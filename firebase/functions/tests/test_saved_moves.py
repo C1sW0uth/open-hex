@@ -17,6 +17,7 @@ from unittest import mock
 from openhex import GameConfig, GameState, PlayerColor, generate_standard_board, to_json
 
 from tests.test_bots_api import _import_main, flask
+from tests.test_trading import main_phase
 
 
 class _Snap:
@@ -117,6 +118,35 @@ class SavedMovesTest(unittest.TestCase):
         wrote, _ = self.first_move()
         self.assertNotIn("games/g/privateEvents/00000007", wrote)
         self.assertIn("games/g/events/00000007", wrote)
+
+    def offer(self, by="a", now="2027-01-01T20:00:00+00:00", **action):
+        """An offer of red ("a", whose turn it is) or a counter-offer, when nobody has offers left"""
+        s = main_phase()
+        for p in s.players:
+            p.offers_left = 0
+        seats = [{"botId": b, "name": b, "color": p.color.value} for b, p in zip("abcd", s.players)]
+        db = _Db({"games/g": {"status": "active", "actionCount": 0, "nextEventSeq": 7, "players": seats},
+                  "games/g/private/state": {"seed": 1, "engineSeed": "s", "stateJson": json.dumps(to_json(s))}})
+        with mock.patch.dict(self.gm, _get_db=lambda: db, _now_iso=lambda: now):
+            r = self.gm["process_action"]("g", by, {"type": "proposeTrade", "offering": {"wood": 1},
+                                                    "requesting": {"ore": 1}, **action})
+        return r, db
+
+    def test_an_offer_past_the_last_one_is_not_logged_on_the_bots_own_turn(self):
+        r, db = self.offer()
+        self.assertIn("No offers left", r["error"])
+        self.assertTrue(r["out_of_offers"])
+        self.assertEqual((db.wrote, "games/g/actionLog/log" in db.docs), ({}, False))
+        r, db = self.offer(by="b")   # no deadline ends another seat's
+        self.assertNotIn("out_of_offers", r)
+        self.assertIn("games/g/actionLog/log", db.docs)
+
+    def test_any_cards_and_the_limit_start_together(self):
+        early = "2027-01-01T19:59:59+00:00"
+        r, _ = self.offer(now=early, requesting={}, requestingAny=True)
+        self.assertIn("start at 2027-01-01T20:00", r["error"])
+        r, _ = self.offer(requesting={}, requestingAny=True)
+        self.assertIn("No offers left", r["error"])
 
     def aborted(self, times):
         """The first move, its read of the game aborted `times` times: what it saved, its answer, the waits"""

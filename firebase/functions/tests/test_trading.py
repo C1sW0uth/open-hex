@@ -276,6 +276,65 @@ class AnyCard(TradeCase):
                                                         "accepting", "rejected", "counterTo"})
 
 
+class OfferClock(TradeCase):
+    """So many offers for the game, and one more at the start of each of your turns."""
+
+    def limited(self, bank=2, increment=1, **kw) -> GameState:
+        s = main_phase(**kw)
+        s.config.offer_bank, s.config.offer_increment = bank, increment
+        for p in s.players:
+            p.offers_left = bank
+        return s
+
+    def left(self, s) -> list[int]:
+        return [p.offers_left for p in s.players]
+
+    def test_offers_run_out_and_the_game_goes_on(self):
+        s, first = self.offer(self.limited(), offering={WOOD: 1})
+        s, _ = self.offer(s, offering={WOOD: 2})
+        self.assertEqual(self.left(s), [0, 2, 2, 2])
+        self.assertIn("No offers left", self.refused(s, RED, "proposeTrade", offering={WOOD: 3}, requesting={ORE: 1}))
+        s, _ = self.act(s, BLUE, "acceptTrade", trade_id=first)
+        s, _ = self.act(s, RED, "confirmTrade", trade_id=first, partner=BLUE)
+        self.assertEqual(self.left(s), [0, 2, 2, 2])
+
+    def test_counters_count_and_answers_and_refused_offers_do_not(self):
+        s, first = self.offer(self.limited())
+        s, _ = self.act(s, WHITE, "rejectTrade", trade_id=first)
+        self.refused(s, RED, "proposeTrade", offering={WOOD: 1}, requesting={BRICK: 1})   # identical
+        s, _ = self.offer(s, BLUE, offering={ORE: 1}, requesting={WOOD: 1}, counter_to=first)
+        s, _ = self.act(s, RED, "cancelTrade", trade_id=first)
+        self.assertEqual(self.left(s), [1, 1, 2, 2])
+
+    def test_each_turn_begins_with_more_and_unused_ones_are_kept(self):
+        s = self.limited(bank=30)
+        for player in (RED, BLUE, WHITE, ORANGE, RED):
+            result = self.engine.execute_action(s, Action(type="endTurn", player=player))
+            self.assertTrue(result.success, result.error)
+            s = result.state
+            s.dice, s.pending_action = DiceResult(3, 4), None
+        self.assertEqual(self.left(s), [31, 32, 31, 31])
+
+    def test_setup_ends_with_the_first_players_increment(self):
+        config = GameConfig(num_players=2, offer_bank=30)
+        s = GameState.new_game(config, generate_standard_board(7), [RED, BLUE])
+        s.setup_round, s.setup_index = 2, 1
+        self.engine._advance_setup(s)
+        self.assertEqual((s.current_player, self.left(s)), (RED, [31, 30]))
+
+    def test_everyone_sees_what_is_left_and_it_round_trips(self):
+        s, _ = self.offer(self.limited())
+        state = to_json(s)
+        self.assertEqual(to_json(from_json(json.loads(json.dumps(state)), GameState)), state)
+        seen = filter_state_for_player(state, "blue")
+        self.assertEqual([p["offersLeft"] for p in seen["players"]], [1, 2, 2, 2])
+
+    def test_a_game_without_a_limit_looks_as_it_did(self):
+        state = to_json(main_phase())
+        self.assertNotIn("offerBank", state["config"])
+        self.assertNotIn("offersLeft", state["players"][0])
+
+
 class Answers(TradeCase):
     def test_any_answer_can_change_while_the_offer_stands(self):
         s, tid = self.offer(main_phase())

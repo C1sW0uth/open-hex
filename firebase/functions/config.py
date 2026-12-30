@@ -31,6 +31,15 @@ IDLE_SENDS_SAVED = 20
 SECONDS_PER_IDLE_SEND = 3
 NEW_BOTS_SAVED = 10
 SECONDS_PER_NEW_BOT = 6 * 60
+# When any-card offers may be made, and the limit below starts for new games
+TRADE_RULES_FROM = "2027-01-01T20:00:00+00:00"
+# Offers a bot may make in a game, like a chess clock: so many to start with and
+# some more at the start of each of its turns, unused ones kept. Counter-offers
+# count, answers don't. Games created before then have no limit. In 12,533
+# games between skilled people it would have refused 0.12% of the offers; the
+# ladder's bots made about 300 each a game (2026-12-30), most of the traffic.
+OFFER_BANK = 30
+OFFER_INCREMENT = 1
 RENAME_COOLDOWN_SECONDS = 24 * 60 * 60   # a bot may change its name once a day
 INITIAL_ELO = 1500.0
 # Only bots that played within this many days are rated and ranked (js/ui.js

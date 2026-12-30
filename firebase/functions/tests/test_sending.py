@@ -43,6 +43,14 @@ class WhatABotSends(SendingCase):
             self.assertEqual(self.send(accepted=True).status_code, 200)
         self.assertEqual(self.sends_left(), 20)
 
+    def test_offers_past_the_last_one_do_not_count(self):
+        answer = {"success": False, "events": [], "error": "No offers left", "out_of_offers": True}
+        with mock.patch.object(self.main, "process_action", lambda *a, **k: dict(answer)):
+            for _ in range(200):
+                r = self.send()
+                self.assertEqual((r.status_code, r.get_json()), (200, {"success": False, "events": [], "error": "No offers left"}))
+        self.assertEqual(self.sends_left(), 20)
+
     def test_a_stuck_bot_still_gets_its_right_move_through(self):
         self.sends_left()
         self.seconds += int(self.send().headers["Retry-After"])

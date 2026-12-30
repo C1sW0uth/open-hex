@@ -16,6 +16,7 @@ class PlayerState:
     played_dev_cards: DevCardMap = field(default_factory=dict)
     knights_played: int = 0
     longest_road_length: int = 0
+    offers_left: int | None = None   # None: no limit (GameConfig.offer_bank)
 
     @property
     def hand_size(self) -> int:

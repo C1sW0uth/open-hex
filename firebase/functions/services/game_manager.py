@@ -69,18 +69,24 @@ def _engine_rng(engine_seed: str, action_count: int) -> random.Random:
     return random.Random(f"{engine_seed}:{action_count}")
 
 
-def load_state(game_id: str, game: dict, db=None) -> tuple[str, int | None]:
-    """The game's full state as JSON text, from the private document, and the
-    `seq` of the last event it has in it (-1: none yet; None until the next
-    move of a game from before it was saved)."""
+def load_game(game_id: str, db=None, transaction=None) -> tuple[dict | None, dict]:
+    """A game's public document (None if there is no such game) and its private
+    one ({} if it has none), asked for together: every move and every look at a
+    state needs both, and most of its time is waiting for the database."""
     db = db or _get_db()
-    snap = _private_state_ref(db.collection("games").document(game_id)).get()
-    private = snap.to_dict() if snap.exists else {}
-    return private.get("stateJson") or game["stateJson"], private.get("seq")
+    game_ref = db.collection("games").document(game_id)
+    refs = [game_ref, _private_state_ref(game_ref)]
+    # They come in any order
+    found = {snap.reference.path: snap.to_dict() for snap in db.get_all(refs, transaction=transaction) if snap.exists}
+    return found.get(refs[0].path), found.get(refs[1].path, {})
 
 
 def load_state_json(game_id: str, game: dict, db=None) -> str:
-    return load_state(game_id, game, db)[0]
+    """The game's full state as JSON text, from the private document."""
+    db = db or _get_db()
+    snap = _private_state_ref(db.collection("games").document(game_id)).get()
+    private = snap.to_dict() if snap.exists else {}
+    return private.get("stateJson") or game["stateJson"]
 
 
 def event_docs(game_id: str, game: dict, after: int = -1, db=None) -> list[dict]:
@@ -325,14 +331,9 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
 
     @firestore.transactional
     def _transact(transaction):
-        game_snap = game_ref.get(transaction=transaction)
-        if not game_snap.exists:
+        game, private = load_game(game_id, db, transaction)
+        if game is None:
             return {"success": False, "events": [], "error": "Game not found"}
-
-        game = game_snap.to_dict()
-        private_ref = _private_state_ref(game_ref)
-        private_snap = private_ref.get(transaction=transaction)
-        private = private_snap.to_dict() if private_snap.exists else {}
         if game["status"] != "active":
             return {"success": False, "events": [], "error": "Game is not active"}
 
@@ -493,7 +494,7 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
         if not auto and not trade and owed and strikes.get(bot_id):
             update["timeoutStrikes"] = {**strikes, bot_id: 0}
         transaction.update(game_ref, update)
-        transaction.set(private_ref, {
+        transaction.set(_private_state_ref(game_ref), {
             "seed": seed,
             "engineSeed": engine_seed,
             "stateJson": json.dumps(to_json(new_state)),

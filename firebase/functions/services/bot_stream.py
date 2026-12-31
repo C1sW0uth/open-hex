@@ -57,7 +57,10 @@ def _session() -> requests.Session:
         session.headers["Authorization"] = "Bearer owner"
         return session
     from google.auth.transport.requests import AuthorizedSession
-    return AuthorizedSession(firebase_admin.get_app().credential.get_credential())
+    session = AuthorizedSession(firebase_admin.get_app().credential.get_credential())
+    # A connection kept for each thread: the usual 10 would leave the others opening one for every move
+    session.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=int(os.environ.get("THREADS", 10))))
+    return session
 
 
 def _write(updates: dict) -> None:

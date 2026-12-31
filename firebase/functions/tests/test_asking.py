@@ -34,7 +34,7 @@ class AskingCase(StreamCase):
         self.start = self.asking.LIMITED_FROM + timedelta(minutes=1)
         for patcher in (
             mock.patch.object(self.main, "_get_db", return_value=self.db),
-            mock.patch.object(self.main, "load_state", lambda *a: ("{}", 7)),
+            mock.patch.object(self.main, "load_game", lambda game_id, db: (db.data["games"].get(game_id), {"stateJson": "{}", "seq": 7})),
             mock.patch.object(self.main, "event_docs", lambda *a, **k: []),
             mock.patch.multiple(self.main, filter_state_for_player=lambda s, c: s, strip_static_board=lambda s: None,
                                 convert_state_field_names=lambda s: None),

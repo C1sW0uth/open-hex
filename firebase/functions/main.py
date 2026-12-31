@@ -23,7 +23,7 @@ from openhex.json_codec import (
 )
 
 from services.game_manager import (
-    process_action, check_timeouts, create_game, _now_iso, load_state, event_docs, action_log, replay_json,
+    process_action, check_timeouts, create_game, _now_iso, load_game, event_docs, action_log, replay_json,
 )
 from services.hidden_info import event_for_bot, filter_state_for_player
 from services.matchmaker import run_matchmaking
@@ -511,12 +511,10 @@ def get_game(bot, game_id):
 @app.route("/api/games/<game_id>/state")
 @require_auth
 def get_game_state(bot, game_id):
-    db = _get_db()
-    doc = db.collection("games").document(game_id).get()
-    if not doc.exists:
+    game, private = load_game(game_id, _get_db())
+    if game is None:
         return jsonify({"detail": "Game not found"}), 404
 
-    game = doc.to_dict()
     bot_color = None
     for p in game["players"]:
         if p["botId"] == bot["botId"]:
@@ -525,8 +523,7 @@ def get_game_state(bot, game_id):
     if bot_color is None:
         return jsonify({"detail": "You are not in this game"}), 403
 
-    state_text, seq = load_state(game_id, game, db)
-    filtered = filter_state_for_player(json.loads(state_text), bot_color)
+    filtered = filter_state_for_player(json.loads(private.get("stateJson") or game["stateJson"]), bot_color)
 
     # Strip static board data after setup phase
     strip_static_board(filtered)
@@ -542,7 +539,9 @@ def get_game_state(bot, game_id):
     return jsonify({
         "game": _build_game_info(game_id, game),
         "state": filtered,
-        "seq": seq,   # of the last event in this state
+        # Of the last event in this state: -1 if none yet, None until the next
+        # move of a game from before it was saved
+        "seq": private.get("seq"),
         "your_color": bot_color,
         **asking.notice(bot),
     })
@@ -795,10 +794,18 @@ def health():
 # Cloud Function entry points
 # ---------------------------------------------------------------------------
 
+# A server works on THREADS requests at once (.env), most of them waiting for
+# the database, and the rest wait their turn. Another server starts when one is
+# at about 60% of `concurrency`, or of its CPU: it was 80, more than the threads
+# could ever take, so bursts waited on one server and no other started.
+CONCURRENCY = 40
+
+
 @https_fn.on_request(
     memory=options.MemoryOption.MB_512,
     timeout_sec=60,
     max_instances=10,
+    concurrency=CONCURRENCY,
 )
 def api(req: https_fn.Request) -> https_fn.Response:
     """The REST API, the bots' moves above all."""
@@ -811,6 +818,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
     memory=options.MemoryOption.MB_512,
     timeout_sec=60,
     max_instances=5,
+    concurrency=CONCURRENCY,
 )
 def site(req: https_fn.Request) -> https_fn.Response:
     """Replays and site-wide counts."""

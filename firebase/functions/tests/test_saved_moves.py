@@ -11,7 +11,9 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from openhex import GameConfig, GameState, PlayerColor, generate_standard_board, to_json
@@ -22,8 +24,8 @@ from tests.test_trading import main_phase
 
 
 class _Snap:
-    def __init__(self, data):
-        self.exists, self._data = data is not None, data
+    def __init__(self, ref, data):
+        self.reference, self.exists, self._data = ref, data is not None, data
 
     def to_dict(self):
         return dict(self._data)
@@ -40,7 +42,7 @@ class _Ref:
     document = collection
 
     def get(self, transaction=None):
-        return _Snap(self.db.docs.get(self.path))
+        return _Snap(self, self.db.docs.get(self.path))
 
     def add(self, data):
         self.db.docs[f"{self.path}/log"] = data
@@ -50,10 +52,15 @@ class _Db(_Ref):
     """Writes made in a transaction, kept in order; any other write to a game fails."""
     def __init__(self, docs):
         super().__init__(self, "")
-        self.docs, self.wrote = docs, {}
+        self.docs, self.wrote, self.asked = docs, {}, []
 
     def transaction(self):
         return self
+
+    def get_all(self, refs, transaction=None):
+        """They come in any order: here, the last first."""
+        self.asked.append((sorted(ref.path for ref in refs), transaction))
+        return iter([ref.get() for ref in reversed(refs)])
 
     def set(self, ref, data):
         self.wrote[ref.path] = data
@@ -94,6 +101,25 @@ class SavedMovesTest(unittest.TestCase):
         self.assertEqual(wrote["games/g/private/state"]["seq"], 7)
         self.assertEqual([e["seq"] for e in r["events"]], [7])
         self.assertEqual(set(r), {"success", "events", "error"})
+
+    def test_the_game_and_its_state_are_asked_for_together(self):
+        both = ["games/g", "games/g/private/state"]
+        self.first_move()
+        self.assertEqual(self.db.asked, [(both, self.db)])   # in the move's transaction
+        load_game = self.gm["load_game"]
+        db = _Db({"games/g": {"status": "active"}})
+        self.assertEqual(load_game("g", db), ({"status": "active"}, {}))   # a game from before the private document
+        self.assertEqual(db.asked, [(both, None)])
+        self.assertEqual(load_game("none", _Db({})), (None, {}))
+        with mock.patch.dict(self.gm, _get_db=lambda: _Db({})):
+            self.assertEqual(self.gm["process_action"]("none", "a", {"type": "endTurn"})["error"], "Game not found")
+
+    def test_a_server_is_given_little_more_than_it_works_on(self):
+        env = (Path(__file__).parents[1] / ".env").read_text()
+        threads = int(re.search(r"^THREADS=(\d+)$", env, re.M)[1])
+        # Another server starts at about 60% of it, with threads to spare
+        self.assertLess(self.main.CONCURRENCY * 0.6, threads)
+        self.assertLessEqual(self.main.CONCURRENCY, threads * 1.25)
 
     def test_the_state_says_the_last_event_in_it(self):
         self.main._known_keys["key"] = (float("inf"), {"botId": "a"})
@@ -256,12 +282,12 @@ class SavedMovesTest(unittest.TestCase):
                 tries.append(1)
                 return self
 
-        def get(ref, transaction=None):
-            if transaction is not None and ref.path == "games/g" and len(tries) <= times:
-                raise aborted("409 Aborted due to cross-transaction contention")
-            return _Snap(ref.db.docs.get(ref.path))
+            def get_all(self, refs, transaction=None):
+                if transaction is not None and len(tries) <= times:
+                    raise aborted("409 Aborted due to cross-transaction contention")
+                return super().get_all(refs, transaction)
 
-        with mock.patch.object(_Ref, "get", get), mock.patch.object(self.gm["time"], "sleep") as sleep:
+        with mock.patch.object(self.gm["time"], "sleep") as sleep:
             try:
                 wrote, r = self.first_move(db_class=Busy, privateEvents=True)
             finally:

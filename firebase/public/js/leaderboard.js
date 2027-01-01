@@ -42,7 +42,7 @@ function show(t) {
   const rows = () => {
     const q = $("find").value.trim().toLowerCase(), found = list.filter((b) => b.name.toLowerCase().includes(q));
     if (sort !== "rating") found.sort((a, b) => sorted(a, b, sort));
-    $("rows").innerHTML = found.map((b) => `<tr><td><span class="rk rk${b.rank || 0}">${b.rank || "–"}</span><a href="${botUrl(b.id)}">${esc(b.name)}</a>${!b.rank && within(b, ACTIVE_DAYS * 24) ? '<span class="prov" title="Fewer than 20 rated games, or no games with the ranked bots">provisional</span>' : ""}</td>
+    $("rows").innerHTML = found.map((b) => `<tr><td><span class="rk rk${b.rank || 0}">${b.rank || "–"}</span><a href="${botUrl(b.id)}">${esc(b.name)}</a>${!b.rank && within(b, ACTIVE_DAYS * 24) ? '<span class="prov" title="Fewer than 20 rated games, or no games with the ranked bots">provisional</span>' : ""}${sitsOut(b)}</td>
       <td>${b.games ? `<b>${num(b.rating)}</b>${b.se ? `<span class="pm">± ${Math.round(b.se)}</span>` : ""}` : "–"}</td><td>${turnRange(b)}</td><td>${b.games ? `${b.wr}%` : "–"}</td><td>${num(b.games)}</td><td>${num(b.wins)}</td><td class="dimt">${b.joined ? ago(b.joined) : "–"}</td><td class="dimt">${b.last ? ago(b.last) : "–"}</td></tr>`).join("")
       || `<tr><td colspan="8" class="dimt">${q ? "No bot here has that in its name." : `No bots have played in the ${filter === "recent" ? `last ${RECENT_HOURS} hours` : `last ${ACTIVE_DAYS} days`}. <a href="${address(mode, wider)}"><u>${wider === "month" ? `Show the last ${ACTIVE_DAYS} days` : "Show all bots"}</u></a>`}</td></tr>`;
   };

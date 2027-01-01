@@ -23,7 +23,7 @@ from openhex.engine import NO_OFFERS_LEFT, is_player_trade
 from openhex.json_codec import _action_from_json, _action_to_json, _event_to_json, _config_from_json, _board_from_json, _event_from_json, game_log_to_json, resolve_action_indices
 
 import config as cfg
-from services import bot_stream
+from services import bot_stream, sitting_out
 from services.rankings import lineup_id
 from services.hidden_info import filter_event_for_player, public_event
 
@@ -378,8 +378,10 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
             # same answer to each. On its own turn, which its deadline ends, they
             # neither count as refused moves (it would wait its turn away) nor go
             # in the log.
-            out = (result.error or "").startswith(NO_OFFERS_LEFT) and state.current_player == action.player
+            none_left = (result.error or "").startswith(NO_OFFERS_LEFT)
+            out = none_left and state.current_player == action.player
             return {"success": False, "events": [], "error": result.error, "out_of_offers": out,
+                    "_none_left": none_left,
                     "_log": None if out else ("fail", action_dict_copy, seat_name)}
 
         new_state = result.state
@@ -550,8 +552,13 @@ def process_action(game_id: str, bot_id: str, action_dict: dict,
         _log_action(db, game_id, bot_id, seat_name, logged_action, success, error,
                     duration_ms=dur_ms if success else None, auto=auto)
 
+    if result.pop("_none_left", False):
+        sitting_out.count(db, game_id, bot_id)
+        result["error"] = f"{result['error']}. {sitting_out.warning()}"
+
     if completed and winner_bid:
         _update_records(game_id)
+        sitting_out.settle(db, game_id, db.collection("games").document(game_id).get().to_dict())
         _update_head_to_head(game_id)
         _save_replay_to_gcs(game_id)
 
@@ -822,6 +829,7 @@ def check_timeouts() -> int:
         private = _private_state_ref(game_ref).get()
         game_ref.update(ending)
         _update_records(game_id)
+        sitting_out.settle(db, game_id, game)
         _update_head_to_head(game_id)
         _save_replay_to_gcs(game_id)
         formats = private.to_dict().get("coordinateFormats") if private.exists else None

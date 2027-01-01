@@ -27,7 +27,7 @@ from services.game_manager import (
 )
 from services.hidden_info import event_for_bot, filter_state_for_player
 from services.matchmaker import run_matchmaking
-from services import asking, bot_stream, rankings, sending
+from services import asking, bot_stream, rankings, sending, sitting_out
 from config import (
     API_KEY_CACHE_SECONDS, INITIAL_ELO, GCS_REPLAY_BUCKET, MODES, RENAME_COOLDOWN_SECONDS,
 )
@@ -226,6 +226,7 @@ def _bot_response(bot: dict) -> dict:
         "name": bot.get("name", ""),
         "mode": bot.get("mode", "1v1"),
         "description": bot.get("description", ""),
+        "sits_out_until": sitting_out.until(bot),   # not matched until then; None: it may be now
     }
     for m in MODES:
         resp.update({
@@ -397,6 +398,12 @@ def join_queue(bot):
 
     db = _get_db()
     bot_id = bot["botId"]
+
+    sits_out_until = sitting_out.until(db.collection("bots").document(bot_id).get().to_dict())
+    if sits_out_until:
+        return _come_back_in(sitting_out.seconds_left(sits_out_until),
+                             f"Your bot sits out until {sits_out_until[:16].replace('T', ' ')} UTC, because it kept making "
+                             f"offers after it ran out of them: {sitting_out.GUIDE}")
 
     # Check not in active game (one it has left does not count)
     active = [

@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from firebase_admin import firestore
 
 import config as cfg
+from services import sitting_out
 from services.game_manager import create_game
 from services.rankings import PRIOR_SE
 
@@ -154,7 +155,11 @@ def _match_mode(mode: str, players_needed: int, now: datetime | None = None) -> 
     for bid in waiting:
         bot_doc = db.collection("bots").document(bid).get()
         bots[bid] = bot_doc.to_dict() if bot_doc.exists else None
-    rating = {bid: (d or {}).get(elo_key) or 1500.0 for bid, d in bots.items()}
+    # One that sits out stays in the queue, and is matched once that is over
+    waiting = [bid for bid in waiting if not sitting_out.until(bots[bid])]
+    if len(waiting) < players_needed:
+        return []
+    rating = {bid: (bots[bid] or {}).get(elo_key) or 1500.0 for bid in waiting}
 
     # The top of the leaderboard: the rank 1 bot's rating (the best waiting
     # rating while no bot is ranked)

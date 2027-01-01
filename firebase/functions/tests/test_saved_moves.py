@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from openhex import GameConfig, GameState, PlayerColor, generate_standard_board, to_json
+from openhex import Action, GameConfig, GameState, OpenHexEngine, PlayerColor, Resource, generate_standard_board, to_json
 
 from openhex.state import DiceResult
 from tests.test_bots_api import _import_main, flask
@@ -163,15 +163,20 @@ class SavedMovesTest(unittest.TestCase):
         self.assertNotIn("games/g/privateEvents/00000007", wrote)
         self.assertIn("games/g/events/00000007", wrote)
 
-    def offer(self, by="a", now="2026-12-31T20:00:00+00:00", **action):
+    def offer(self, by="a", now="2026-12-31T20:00:00+00:00", standing=False, **action):
         """An offer of red ("a", whose turn it is) or a counter-offer, when nobody has offers left"""
         s = main_phase()
+        if standing:
+            s = OpenHexEngine().execute_action(s, Action(type="proposeTrade", player=PlayerColor.RED, offering={Resource.WOOD: 2},
+                                                         requesting={Resource.ORE: 1})).state
         for p in s.players:
             p.offers_left = 0
         seats = [{"botId": b, "name": b, "color": p.color.value} for b, p in zip("abcd", s.players)]
         db = _Db({"games/g": {"status": "active", "actionCount": 0, "nextEventSeq": 7, "players": seats},
                   "games/g/private/state": {"seed": 1, "engineSeed": "s", "stateJson": json.dumps(to_json(s))}})
-        with mock.patch.dict(self.gm, _get_db=lambda: db, _now_iso=lambda: now):
+        with mock.patch.dict(self.gm, _get_db=lambda: db, _now_iso=lambda: now), \
+                mock.patch.object(self.gm["sitting_out"], "count") as count:
+            self.counted = count
             r = self.gm["process_action"]("g", by, {"type": "proposeTrade", "offering": {"wood": 1},
                                                     "requesting": {"ore": 1}, **action})
         return r, db
@@ -264,6 +269,17 @@ class SavedMovesTest(unittest.TestCase):
         r, db = self.offer(by="b")   # no deadline ends another seat's
         self.assertNotIn("out_of_offers", r)
         self.assertIn("games/g/actionLog/log", db.docs)
+
+    def test_every_offer_past_the_last_one_counts_and_no_other_refusal(self):
+        for by, action in (("a", {}), ("b", {"counterTo": 1})):
+            r, db = self.offer(by=by, standing=True, **action)
+            self.counted.assert_called_once_with(db, "g", by)
+            self.assertIn(self.gm["sitting_out"].GUIDE, r["error"])
+        for by, action in (("a", {"requesting": {"gold": 1}}), ("b", {})):   # not a card; not its turn
+            r, _ = self.offer(by=by, **action)
+            self.assertFalse(r["success"])
+            self.counted.assert_not_called()
+            self.assertNotIn(self.gm["sitting_out"].GUIDE, r["error"])
 
     def test_any_cards_and_the_limit_start_together(self):
         early = "2026-12-31T19:59:59+00:00"

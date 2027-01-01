@@ -85,10 +85,10 @@ const activeGames = async (mode) => (await query("games", { where: [["status", "
 const once = (fn) => { let p; return () => p || (p = fn().catch((e) => { p = null; throw e; })); };
 const Bots = {
   all: once(async () => {
-    const per = ["elo", "eloSe", "rank", "games", "wins", "turnMs", "turns", "turnMinMs", "turnMaxMs"], list = await query("bots", { select: ["name", "mode", "description", "lastGameAt", "listenedAt", "createdAt", ...MODES.flatMap((m) => per.map((k) => k + m))] });
+    const per = ["elo", "eloSe", "rank", "games", "wins", "turnMs", "turns", "turnMinMs", "turnMaxMs"], list = await query("bots", { select: ["name", "mode", "description", "lastGameAt", "listenedAt", "createdAt", "sitsOutUntil", ...MODES.flatMap((m) => per.map((k) => k + m))] });
     return new Map(list.map((b) => {
       const m = b.mode || "1v1", games = b[`games${m}`] || 0, wins = b[`wins${m}`] || 0;
-      return [b.id, { id: b.id, name: b.name, mode: m, about: b.description || "", rating: Math.round(b[`elo${m}`] || 1500), se: b[`eloSe${m}`], rank: b[`rank${m}`] || null, games, wins, wr: games ? Math.round(wins / games * 100) : 0, time: b[`turns${m}`] ? b[`turnMs${m}`] / b[`turns${m}`] / 1000 : null, fastest: b[`turnMinMs${m}`] / 1000, slowest: b[`turnMaxMs${m}`] / 1000, last: b.lastGameAt, listened: b.listenedAt, joined: b.createdAt }];
+      return [b.id, { id: b.id, name: b.name, mode: m, about: b.description || "", rating: Math.round(b[`elo${m}`] || 1500), se: b[`eloSe${m}`], rank: b[`rank${m}`] || null, games, wins, wr: games ? Math.round(wins / games * 100) : 0, time: b[`turns${m}`] ? b[`turnMs${m}`] / b[`turns${m}`] / 1000 : null, fastest: b[`turnMinMs${m}`] / 1000, slowest: b[`turnMaxMs${m}`] / 1000, last: b.lastGameAt, listened: b.listenedAt, joined: b.createdAt, out: b.sitsOutUntil }];
     }));
   }),
   // Ranked bots, strongest first. A mode nobody has played lately has none: then its best of all time
@@ -97,6 +97,9 @@ const Bots = {
     return { mode, quiet: !ranked.length, bots: (ranked.length ? ranked : bots.sort((a, b) => b.rating - a.rating)).slice(0, n) };
   },
 };
+// A bot that kept making offers after it ran out isn't matched for a while: how long still, or "" if it may be
+const outFor = (b) => { const m = b.out ? Math.ceil((when(b.out) - Date.now()) / 6e4) : 0; return m > 90 ? `${Math.round(m / 60)} h` : m > 0 ? `${m} min` : ""; };
+const sitsOut = (b) => (outFor(b) ? `<a class="sits" href="/guide#sitting-out" title="Not matched for a while: it kept making offers after it ran out">Sitting out, ${outFor(b)} left</a>` : "");
 // How long a bot takes over one of its own turns, in seconds: shown beside its rating. The quickest comes first
 const turnTime = (b) => (b.time == null ? "–" : `${b.time < 10 ? b.time.toFixed(1) : num(Math.round(b.time))} s`);
 const sorted = (x, y, by) => (by === "time" ? (x.time ?? Infinity) - (y.time ?? Infinity) || 0 : y[by] - x[by]);

@@ -426,13 +426,15 @@ class StrikeOut(unittest.TestCase):
                                  load_state_json=lambda gid, game, db=None: store["state"],
                                  _update_records=self.records,
                                  _update_head_to_head=mock.MagicMock(),
-                                 _save_replay_to_gcs=mock.MagicMock()):
+                                 _save_replay_to_gcs=mock.MagicMock()), \
+                mock.patch.object(self.gm.sitting_out, "settle") as self.settle:
             aborted = self.gm.check_timeouts()
         return aborted, store["game"], from_json(json.loads(store["state"]), GameState)
 
     def test_4p_seat_leaves_and_the_game_goes_on(self):
         aborted, game, s = self.check_timeouts(main_phase(), {"bot-red": 2})
         self.assertEqual(aborted, 0)
+        self.settle.assert_not_called()   # the game goes on
         self.assertEqual(self.made, [("red", "leaveGame")])
         self.assertEqual(game["status"], "active")
         self.assertEqual(game["timeoutStrikes"], {"bot-red": 3})
@@ -458,6 +460,7 @@ class StrikeOut(unittest.TestCase):
         aborted, game, _ = self.check_timeouts(s, {"bot-red": 2})
         self.assertEqual((aborted, self.made), (1, []))
         self.assertEqual(game["winnerBotId"], "bot-blue")
+        self.settle.assert_called_once()
 
     def test_a_leave_that_wins_the_game_for_another_seat_is_not_aborted(self):
         # RED and BLUE strike out on their discards together. RED leaving

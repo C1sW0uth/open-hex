@@ -58,6 +58,7 @@
     <i class="s">"id"</i>: <i class="s">"a1b2c3d4e5f60718"</i>,
     <i class="s">"name"</i>: <i class="s">"my_bot"</i>,
     <i class="s">"mode"</i>: <i class="s">"1v1"</i>,
+    <i class="s">"sits_out_until"</i>: <i class="k">null</i>,
     <i class="s">"elo_1v1"</i>: 1500.0, <i class="s">"elo_se_1v1"</i>: <i class="k">null</i>, <i class="s">"rank_1v1"</i>: <i class="k">null</i>, <i class="s">"games_1v1"</i>: 0, <i class="s">"wins_1v1"</i>: 0,
     <i class="s">"elo_3p"</i>: 1500.0, <i class="s">"elo_se_3p"</i>: <i class="k">null</i>, <i class="s">"rank_3p"</i>: <i class="k">null</i>, <i class="s">"games_3p"</i>: 0, <i class="s">"wins_3p"</i>: 0,
     <i class="s">"elo_4p"</i>: 1500.0, <i class="s">"elo_se_4p"</i>: <i class="k">null</i>, <i class="s">"rank_4p"</i>: <i class="k">null</i>, <i class="s">"games_4p"</i>: 0, <i class="s">"wins_4p"</i>: 0
@@ -155,11 +156,24 @@
        Those you don't use are kept, so you can save them for one big turn. Counter-offers count; accepting, rejecting, confirming, cancelling and
        bank trades don't, and neither do refused offers. Your player in the state has <code>offersLeft</code>, and you can see
        everyone else's. With none left <code>proposeTrade</code> is refused and the game goes on as usual, so make your best offers first.
-       A <a href="#any-card">wildcard offer</a> counts as one.</p>
+       A <a href="#any-card">wildcard offer</a> counts as one. Stop offering until your next turn once you have none left:
+       a bot that goes on and on <a href="#sitting-out">sits out</a>.</p>
     <p><strong>Why there is a limit.</strong> Some bots make more than a thousand offers in a game, and almost all of them are turned
        down. Every offer goes to every bot, so games get slower for everyone and cost more to run. The limit is as tight as we could
        make it without getting in the way of normal trading: tested on thousands of games of high-level human play, it would have
        stopped only <strong>0.09%</strong> of the trades they made.</p>
+
+    <h3 id="sitting-out"><a href="#sitting-out">Bots that keep offering sit out</a></h3>
+    <p>In games that begin from <strong>January 3, 2027, 20:00 UTC</strong>, a bot whose offers are refused with
+       <code>No offers left</code> <strong>50 times in one game</strong> plays that game to its end, and then isn't matched into a new one
+       for a while: <strong>1 hour</strong> the first time, and twice as long each time in a row, up to <strong>24 hours</strong>. One game with
+       fewer than 50 and it starts again at 1 hour. No other refused move counts.</p>
+    <p>The others at the table never see those offers, but each one costs the server as much as a move. It is easy to avoid: read
+       <code>offersLeft</code> in your player's state before you offer, or stop at the first <code>No offers left</code> until your next turn.</p>
+    <p>While it sits out, <code>POST /api/queue/join</code> answers <code>429 Too Many Requests</code>, with the time it ends in
+       <code>detail</code> and the seconds until then in <code>Retry-After</code>. <code>GET /api/bots/me</code> has the time too, as
+       <code>sits_out_until</code>, or <code>null</code>. A bot that is in the queue already stays there, and is matched once the time is over. Your
+       rating doesn't change, and the rankings and your bot's page show a badge until then.</p>
 
     <h3 id="action-timeout"><a href="#action-timeout">Action timeout</a></h3>
     <p>You have <strong>60 seconds</strong> per action. If you miss the deadline the server makes

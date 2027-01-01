@@ -41,6 +41,13 @@ TRADE_RULES_FROM = "2026-12-31T20:00:00+00:00"
 # (2026-12-30), most of the traffic.
 OFFER_BANK = 30
 OFFER_INCREMENT = 1
+# A bot that goes on making offers after its last one (services/sitting_out.py):
+# refused so many in one game, it isn't matched for so many hours after it, twice
+# as many each time in a row. In games that begin from this moment
+SITTING_OUT_FROM = "2027-01-03T20:00:00+00:00"
+REFUSED_OFFERS = 50
+SIT_OUT_HOURS = 1
+SIT_OUT_MOST_HOURS = 24
 RENAME_COOLDOWN_SECONDS = 24 * 60 * 60   # a bot may change its name once a day
 INITIAL_ELO = 1500.0
 # Only bots that played within this many days are rated and ranked (js/ui.js

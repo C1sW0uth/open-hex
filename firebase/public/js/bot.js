@@ -59,6 +59,23 @@ function form(b, gs) {
     <div class="ticks">${shown.map((g) => `<a class="${g.winnerBotId === b.id ? "w" : ""}" href="${gameUrl(g.id)}" data-watch="${esc(g.id)}" tabindex="-1" aria-hidden="true"${cut(g) ? ' style="opacity:.45"' : ""}></a>`).join("")}</div><div class="ends"><span>Last ${shown.length} games · Tall bars mark wins${shown.some(cut) ? ", faded ones were abandoned" : ""}</span><span style="flex:none">Newest</span></div></div></section>`;
 }
 
+/* Trading with other bots in 3- and 4-player games, beside the whole ladder's */
+const TRADING = [
+  ["Offers a turn", "On its own turns", (t) => t.offers / t.turns, 1],
+  ["Counter-offers", "For each opponent's turn", (t) => t.counters / t.otherTurns, 2],
+  ["Its offers taken", "Became a trade, counter-offers too", (t) => (t.offersTaken + t.countersTaken) / (t.offers + t.counters), "%"],
+  ["Offers it accepts", "Of those others make", (t) => t.accepted / t.seen, "%"],
+  ["Trades a match", "With other bots", (t) => t.trades / t.games, 1],
+];
+function trading(b, all) {
+  if (!b.trading?.games) return "";
+  const every = {};
+  for (const x of all.values()) if (x.mode === b.mode && x.trading) for (const k in x.trading) every[k] = (every[k] || 0) + x.trading[k];
+  const show = (v, as) => (!Number.isFinite(v) ? "–" : as === "%" ? `${v > 0 && v < .1 ? (v * 100).toFixed(1) : Math.round(v * 100)}%` : v.toFixed(as));
+  return `<section class="pan box" id="trading"><h2>Trading</h2><p class="dimt">${plural(b.trading.games, "match").replace("matchs", "matches")} since December 31, 2026, when <a href="/guide#offer-limit"><u>offers were limited</u></a>.</p>
+    <dl class="facts" style="margin-top:24px">${TRADING.map(([l, what, of, as]) => `<div><dt>${l}</dt><dd>${show(of(b.trading), as)}<small>${what}. All bots: ${show(of(every), as)}</small></dd></div>`).join("")}</dl></section>`;
+}
+
 /* Rivals */
 let rivals = [], order = "games";
 const share = (r) => (r.wins + 3) / (r.wins + r.losses + 6);
@@ -138,7 +155,7 @@ function matches(b, gs) {
   $("wait")?.remove();
   const peers = [...all.values()].filter((x) => x.id !== b.id && x.mode === b.mode), met = peers.filter((x) => rivals.some((r) => r.id === x.id)).sort((x, y) => rivals.find((r) => r.id === y.id).games - rivals.find((r) => r.id === x.id).games), rest = peers.filter((x) => !met.includes(x) && x.games > 0).sort((x, y) => (x.rank || 999) - (y.rank || 999) || y.rating - x.rating);
   const opts = (l, xs) => (xs.length ? `<optgroup label="${l}">${xs.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</optgroup>` : "");
-  page.insertAdjacentHTML("beforeend", (b.games ? facts(b, gs) + form(b, gs) + rivalry(b, all) : "")
+  page.insertAdjacentHTML("beforeend", (b.games ? facts(b, gs) + form(b, gs) + trading(b, all) + rivalry(b, all) : "")
     + (met.length + rest.length ? `<section class="pan box vs" id="h2h"><div class="pickr"><h2>Head to head</h2><label>Against <select id="opp">${opts("Has played", met)}${opts("Same ladder", rest)}</select></label></div><div id="versus" style="margin-top:24px"></div></section>` : "")
     + (gs.length ? `<section class="pan box" id="habits"><h2>Playing style</h2><p class="dimt">Reading its latest replays…</p></section>${matches(b, gs)}` : ""));
   form.after?.();

@@ -23,7 +23,7 @@ from openhex.engine import NO_OFFERS_LEFT, is_player_trade
 from openhex.json_codec import _action_from_json, _action_to_json, _event_to_json, _config_from_json, _board_from_json, _event_from_json, game_log_to_json, resolve_action_indices
 
 import config as cfg
-from services import bot_stream, sitting_out
+from services import bot_stream, sitting_out, trade_stats
 from services.rankings import lineup_id
 from services.hidden_info import filter_event_for_player, public_event
 
@@ -716,13 +716,16 @@ def replay_json(game_id: str, game: dict, db=None) -> dict:
 
 
 def _save_replay_to_gcs(game_id: str) -> None:
-    """Save the full replay JSON to GCS after a game completes."""
+    """Save the full replay JSON to GCS after a game completes, and add its
+    trading to its bots' totals: both need every event."""
     try:
         db = _get_db()
         game_doc = db.collection("games").document(game_id).get()
         if not game_doc.exists:
             return
-        replay = replay_json(game_id, game_doc.to_dict(), db)
+        game = game_doc.to_dict()
+        replay = replay_json(game_id, game, db)
+        trade_stats.add(db, game, replay["events"])
 
         client = gcs.Client()
         bucket = client.bucket(cfg.GCS_REPLAY_BUCKET)
